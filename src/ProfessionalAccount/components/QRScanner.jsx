@@ -1,0 +1,418 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { FaQrcode, FaCamera, FaStop, FaCheckCircle, FaTimesCircle, FaUser, FaCrown, FaExclamationTriangle } from 'react-icons/fa';
+import { motion } from 'framer-motion';
+import jsQR from 'jsqr';
+import { processScannedQRCode } from '../../utils/qrCodeGenerator';
+
+const QRScanner = () => {
+  const [isScanning, setIsScanning] = useState(false);
+  const [scannedData, setScannedData] = useState(null);
+  const [scanResult, setScanResult] = useState(null);
+  const [error, setError] = useState('');
+  const [isDragOver, setIsDragOver] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const canvasRef = useRef(null);
+  const scanIntervalRef = useRef(null);
+
+  // Start camera and scanning
+  const startScanning = async () => {
+    try {
+      setError('');
+      setScannedData(null);
+      setScanResult(null);
+
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: 'environment' } // Use back camera if available
+      });
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        streamRef.current = stream;
+        setIsScanning(true);
+        
+        // Start scanning interval
+        scanIntervalRef.current = setInterval(() => {
+          captureAndScan();
+        }, 1000);
+      }
+    } catch (err) {
+      setError('Impossible d\'accéder à la caméra. Veuillez autoriser l\'accès.');
+      console.error('Camera access error:', err);
+    }
+  };
+
+  // Stop scanning
+  const stopScanning = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    
+    if (scanIntervalRef.current) {
+      clearInterval(scanIntervalRef.current);
+      scanIntervalRef.current = null;
+    }
+    
+    setIsScanning(false);
+  };
+
+  // Capture frame and attempt to scan QR code
+  const captureAndScan = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const context = canvas.getContext('2d');
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    context.drawImage(video, 0, 0);
+
+    try {
+      // Get image data for QR code detection
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      
+      // Use jsQR to detect QR codes
+      const code = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: "dontInvert",
+      });
+
+      if (code) {
+        console.log('QR Code detected:', code.data);
+        handleQRInput(code.data);
+        stopScanning(); // Stop scanning after successful detection
+      }
+      
+    } catch (err) {
+      console.error('QR scan error:', err);
+    }
+  };
+
+  // Handle QR code input
+  const handleQRInput = (qrText) => {
+    try {
+      const result = processScannedQRCode(qrText);
+      setScannedData(qrText);
+      
+      if (result.success) {
+        setScanResult({
+          isValid: true,
+          data: {
+            name: result.data.name,
+            id: result.data.uid || result.data.id,
+            isSubscribed: result.data.isSubscribed
+          }
+        });
+        setError('');
+      } else {
+        setScanResult({
+          isValid: false,
+          error: result.error
+        });
+        setError(result.error);
+      }
+    } catch (err) {
+      setError('Code QR invalide ou corrompu');
+      setScanResult({
+        isValid: false,
+        error: 'Code QR invalide ou corrompu'
+      });
+    }
+  };
+
+  // Handle file upload for QR code
+  const handleFileUpload = (file) => {
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        context.drawImage(img, 0, 0);
+        
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        
+        if (code) {
+          handleQRInput(code.data);
+        } else {
+          setError('Aucun code QR détecté dans l\'image');
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Handle drag and drop events
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+      const file = files[0];
+      if (file.type.startsWith('image/')) {
+        handleFileUpload(file);
+      } else {
+        setError('Veuillez déposer un fichier image');
+      }
+    }
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      stopScanning();
+    };
+  }, []);
+
+  return (
+    <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
+      <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+        <FaQrcode className="text-blue-600 mr-3" />
+        Scanner QR Code Patient
+      </h2>
+
+      <div className="space-y-6">
+        {/* Scanner Controls */}
+        <div className="flex gap-4 justify-center">
+          {!isScanning ? (
+            <button
+              onClick={startScanning}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg transition-colors"
+            >
+              <FaCamera />
+              Démarrer le Scanner
+            </button>
+          ) : (
+            <button
+              onClick={stopScanning}
+              className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg transition-colors"
+            >
+              <FaStop />
+              Arrêter le Scanner
+            </button>
+          )}
+        </div>
+
+        {/* Camera View */}
+        {isScanning && (
+          <div className="relative">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              className="w-full max-w-md mx-auto rounded-lg border-2 border-blue-300"
+            />
+            <canvas ref={canvasRef} className="hidden" />
+            <div className="absolute inset-0 border-4 border-blue-500 rounded-lg pointer-events-none">
+              <div className="absolute top-4 left-4 w-8 h-8 border-l-4 border-t-4 border-blue-500"></div>
+              <div className="absolute top-4 right-4 w-8 h-8 border-r-4 border-t-4 border-blue-500"></div>
+              <div className="absolute bottom-4 left-4 w-8 h-8 border-l-4 border-b-4 border-blue-500"></div>
+              <div className="absolute bottom-4 right-4 w-8 h-8 border-r-4 border-b-4 border-blue-500"></div>
+            </div>
+          </div>
+        )}
+
+        {/* Drag and Drop Upload Area */}
+        <div 
+          className={`border-2 border-dashed rounded-lg p-8 text-center transition-all ${
+            isDragOver 
+              ? 'border-blue-500 bg-blue-50' 
+              : 'border-gray-300 bg-gray-50 hover:bg-gray-100'
+          }`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <FaQrcode className={`mx-auto text-4xl mb-4 ${isDragOver ? 'text-blue-500' : 'text-gray-400'}`} />
+          <p className={`text-lg font-medium mb-2 ${isDragOver ? 'text-blue-700' : 'text-gray-700'}`}>
+            {isDragOver ? 'Déposez l\'image ici' : 'Glissez-déposez une image QR'}
+          </p>
+          <p className="text-sm text-gray-500 mb-4">
+            ou cliquez pour sélectionner un fichier
+          </p>
+          
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => handleFileUpload(e.target.files[0])}
+            className="hidden"
+            id="qr-upload"
+          />
+          <label
+            htmlFor="qr-upload"
+            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg cursor-pointer transition-colors"
+          >
+            <FaQrcode />
+            Sélectionner Image
+          </label>
+        </div>
+
+        {/* QR Code Input */}
+        <div className="border-t pt-4">
+          <p className="text-sm text-gray-600 mb-3">Ou saisir le code QR manuellement:</p>
+          <div className="flex gap-2">
+            <textarea
+              placeholder="Coller le contenu du code QR ici..."
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg h-16 resize-none"
+              onKeyPress={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && e.target.value) {
+                  e.preventDefault();
+                  handleQRInput(e.target.value);
+                }
+              }}
+            />
+            <button
+              onClick={() => {
+                const input = document.querySelector('textarea[placeholder*="Coller le contenu"]');
+                if (input.value.trim()) handleQRInput(input.value.trim());
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 self-start"
+            >
+              Vérifier
+            </button>
+          </div>
+        </div>
+
+        {/* Error Display */}
+        {error && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2"
+          >
+            <FaTimesCircle />
+            {error}
+          </motion.div>
+        )}
+
+        {/* Scan Result */}
+        {scanResult && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="border rounded-lg p-6 bg-gray-50"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-gray-800">Résultat du Scan</h3>
+              {scanResult.isValid ? (
+                <FaCheckCircle className="text-green-500 text-xl" />
+              ) : (
+                <FaTimesCircle className="text-red-500 text-xl" />
+              )}
+            </div>
+
+            {scanResult.isValid ? (
+              <div className="space-y-4">
+                {/* Patient Info */}
+                <div className="bg-white p-4 rounded-lg border">
+                  <h4 className="font-medium text-gray-800 mb-3 flex items-center gap-2">
+                    <FaUser className="text-blue-600" />
+                    Informations Patient
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <span className="text-sm text-gray-500">Nom:</span>
+                      <p className="font-medium">{scanResult.data.name}</p>
+                    </div>
+                    <div>
+                      <span className="text-sm text-gray-500">ID Patient:</span>
+                      <p className="font-medium">{scanResult.data.id}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Subscription Status */}
+                <div className="bg-white p-4 rounded-lg border">
+                  <h4 className="font-medium text-gray-800 mb-3 flex items-center gap-2">
+                    <FaCrown className="text-yellow-500" />
+                    Statut d'Abonnement
+                  </h4>
+                  <div className={`flex items-center gap-2 px-4 py-3 rounded-lg text-center justify-center ${
+                    scanResult.data.isSubscribed 
+                      ? 'bg-green-100 text-green-800 border-2 border-green-300' 
+                      : 'bg-red-100 text-red-800 border-2 border-red-300'
+                  }`}>
+                    {scanResult.data.isSubscribed ? (
+                      <>
+                        <FaCheckCircle className="text-lg" />
+                        <span className="font-bold text-lg">L'utilisateur a un abonnement</span>
+                      </>
+                    ) : (
+                      <>
+                        <FaExclamationTriangle className="text-lg" />
+                        <span className="font-bold text-lg">L'utilisateur n'a pas d'abonnement</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Security Status */}
+                <div className="bg-white p-4 rounded-lg border">
+                  <h4 className="font-medium text-gray-800 mb-3">Vérification de Sécurité</h4>
+                  <div className="flex items-center gap-2 text-green-700">
+                    <FaCheckCircle />
+                    <span>Code QR authentique et non modifié</span>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex gap-3 pt-4">
+                  <button className="flex-1 bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-lg transition-colors">
+                    Accepter le Patient
+                  </button>
+                  <button 
+                    onClick={() => {
+                      setScannedData(null);
+                      setScanResult(null);
+                    }}
+                    className="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-lg transition-colors"
+                  >
+                    Nouveau Scan
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-4">
+                <FaTimesCircle className="text-red-500 text-3xl mx-auto mb-3" />
+                <p className="text-red-700 font-medium">Code QR invalide ou corrompu</p>
+                <p className="text-sm text-gray-600 mt-2">
+                  Le code QR ne peut pas être vérifié. Veuillez demander au patient de présenter un nouveau code QR.
+                </p>
+                <button 
+                  onClick={() => {
+                    setScannedData(null);
+                    setScanResult(null);
+                    setError('');
+                  }}
+                  className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                >
+                  Réessayer
+                </button>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default QRScanner;

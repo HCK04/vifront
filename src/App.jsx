@@ -1,0 +1,196 @@
+import React from "react";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+import Acceuil from "./Acceuil";
+import Auth from "./Auth";
+import AcceuilPatient from "./patient_folder/AcceuilPatient";
+import DoctorDetail from "./patient_folder/DoctorDetail";
+import OrganizationDetail from "./patient_folder/OrganizationDetail";
+import Profile from "./patient_folder/Profile";
+import DocAcceuil from "./ProfessionalAccount/DocAcceuil";
+import GlobalLogin from "./GlobalLogin";
+import AdminDashboard from "./Admin/AdminDashboard";
+import DoctorProfile from "./ProfessionalAccount/DoctorProfile";
+import AppointmentBooking from "./patient_folder/AppointmentBooking";
+import DoctorAppointmentBooking from "./patient_folder/DoctorAppointmentBooking";
+import AppointmentsList from "./patient_folder/components/AppointmentsList";
+import AppointmentDetails from "./patient_folder/AppointmentDetails";
+import DoctorAppointmentDetails from "./ProfessionalAccount/AppointmentDetails";
+import CitySearchResults from "./patient_folder/CitySearchResults";
+import ProtectedRoute from "./components/ProtectedRoute";
+import NotFound from "./components/NotFound";
+import SubscriptionPage from "./pages/SubscriptionPage";
+import SubscriptionSuccess from "./pages/SubscriptionSuccess";
+import SubscriptionCancel from "./pages/SubscriptionCancel";
+import CookieConsent from "./components/CookieConsent";
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Acceuil />} />
+        <Route path="/auth" element={<Auth />} />
+        
+        {/* City search results - accessible to all */}
+        <Route path="/recherche/:city" element={<CitySearchResults />} />
+        
+        {/* Patient-only routes */}
+        <Route 
+          path="/patient" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AcceuilPatient />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/medecins/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <DoctorDetail />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/patient/organization/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <OrganizationDetail />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/etablissement/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <OrganizationDetail />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/patient/appointment/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AppointmentDetails />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/organization/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AppointmentBooking />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/profile" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <Profile />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/rendezvous" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <DoctorAppointmentBooking />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/patient/mes-rdv" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AppointmentsList />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/patient/appointment/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <AppointmentDetails />
+            </ProtectedRoute>
+          } 
+        />
+        
+        {/* Subscription routes */}
+        <Route 
+          path="/subscription" 
+          element={
+            <ProtectedRoute allowedRoles={['patient']}>
+              <SubscriptionPage />
+            </ProtectedRoute>
+          } 
+        />
+        <Route path="/subscription/success" element={<SubscriptionSuccess />} />
+        <Route path="/subscription/cancel" element={<SubscriptionCancel />} />
+        
+        {/* Doctor/Healthcare professional routes */}
+        <Route 
+          path="/doc" 
+          element={
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+              <DocAcceuil />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/doctor/dashboard" 
+          element={
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+              <DocAcceuil />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/doctor/profile" 
+          element={
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+              <DoctorProfile />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/doctor/appointments/:id" 
+          element={
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+              <DoctorAppointmentDetails />
+            </ProtectedRoute>
+          } 
+        />
+        
+        {/* Admin-only routes */}
+        <Route 
+          path="/admin" 
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          } 
+        />
+        
+        {/* Catch-all route for 404 */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      <ToastContainer
+        position="top-right"
+        autoClose={5000}
+        hideProgressBar={false}
+        newestOnTop={false}
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme="light"
+      />
+      <CookieConsent />
+    </BrowserRouter>
+  );
+}
+
+export default App;
