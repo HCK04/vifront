@@ -15,12 +15,16 @@ api.interceptors.request.use(
     // Get token from localStorage
     const token = localStorage.getItem('token');
     
-    // If token exists, add it to authorization header
-    if (token) {
+    // Only add auth header for protected routes, not for public search
+    const publicRoutes = ['/users', '/medecins', '/organisations', '/annonces', '/site-stats'];
+    const isPublicRoute = publicRoutes.some(route => config.url?.includes(route));
+    
+    // If token exists and it's not a public route, add it to authorization header
+    if (token && !isPublicRoute) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     
-    console.log('API Request:', config.method, config.url);
+    console.log('API Request:', config.method, config.url, isPublicRoute ? '(public)' : '(auth)');
     return config;
   },
   error => {

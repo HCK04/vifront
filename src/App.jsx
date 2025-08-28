@@ -6,18 +6,23 @@ import Acceuil from "./Acceuil";
 import Auth from "./Auth";
 import AcceuilPatient from "./patient_folder/AcceuilPatient";
 import DoctorDetail from "./patient_folder/DoctorDetail";
+import DoctorProfile from './patient_folder/DoctorProfile';
+import DoctolibDemo from './pages/DoctolibDemo';
 import OrganizationDetail from "./patient_folder/OrganizationDetail";
 import Profile from "./patient_folder/Profile";
 import DocAcceuil from "./ProfessionalAccount/DocAcceuil";
 import GlobalLogin from "./GlobalLogin";
 import AdminDashboard from "./Admin/AdminDashboard";
-import DoctorProfile from "./ProfessionalAccount/DoctorProfile";
+import ProfessionalDoctorProfile from "./ProfessionalAccount/DoctorProfile";
 import AppointmentBooking from "./patient_folder/AppointmentBooking";
 import DoctorAppointmentBooking from "./patient_folder/DoctorAppointmentBooking";
 import AppointmentsList from "./patient_folder/components/AppointmentsList";
 import AppointmentDetails from "./patient_folder/AppointmentDetails";
 import DoctorAppointmentDetails from "./ProfessionalAccount/AppointmentDetails";
 import CitySearchResults from "./patient_folder/CitySearchResults";
+import PractitionerConnect from './PractitionerConnect';
+import PatientAuth from './PatientAuth';
+import ProfessionalAuth from './ProfessionalAuth';
 import ProtectedRoute from "./components/ProtectedRoute";
 import NotFound from "./components/NotFound";
 import SubscriptionPage from "./pages/SubscriptionPage";
@@ -32,8 +37,18 @@ function App() {
         <Route path="/" element={<Acceuil />} />
         <Route path="/auth" element={<Auth />} />
         
+        {/* Separate auth pages */}
+        <Route path="/patient-auth" element={<PatientAuth />} />
+        <Route path="/professional-auth" element={<ProfessionalAuth />} />
+        
+        {/* Practitioner connect page - accessible to all */}
+        <Route path="/practitioner-connect" element={<PractitionerConnect />} />
+        
         {/* City search results - accessible to all */}
         <Route path="/recherche/:city" element={<CitySearchResults />} />
+        
+        {/* Healthcare professional profile - accessible to all */}
+        <Route path="/recherche/profil/:id" element={<DoctorProfile />} />
         
         {/* Patient-only routes */}
         <Route 
@@ -150,7 +165,7 @@ function App() {
           path="/doctor/profile" 
           element={
             <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
-              <DoctorProfile />
+              <ProfessionalDoctorProfile />
             </ProtectedRoute>
           } 
         />
@@ -172,6 +187,9 @@ function App() {
             </ProtectedRoute>
           } 
         />
+        
+        {/* Demo route for Doctolib-style profile */}
+        <Route path="/doctolib-demo" element={<DoctolibDemo />} />
         
         {/* Catch-all route for 404 */}
         <Route path="*" element={<NotFound />} />

@@ -33,7 +33,7 @@ import api from "../api";
 
 const specialtyOptions = [
   "Médecine générale",
-  "Pédiatrie",
+  "Pédiatrie", 
   "Gynécologie",
   "Dermatologie",
   "Psychiatrie",
@@ -42,6 +42,8 @@ const specialtyOptions = [
   "Orthopédie",
   "Autres",
 ];
+
+console.log("Specialty options loaded:", specialtyOptions);
 
 const DoctorProfile = () => {
   const navigate = useNavigate();
@@ -65,7 +67,12 @@ const DoctorProfile = () => {
     horaire_start: "",
     horaire_end: "",
     address: "",
-    diplomas: [],
+    ville: "",
+    presentation: "",
+    additional_info: "",
+    diplomes: [],
+    experiences: [],
+    carte_professionnelle: "",
     certifications: [],
     languages: [],
     bio: "",
@@ -76,6 +83,9 @@ const DoctorProfile = () => {
   // Avatar
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarUrl, setAvatarUrl] = useState("");
+  
+  // Document preview state
+  const [showCartePreview, setShowCartePreview] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -89,10 +99,18 @@ const DoctorProfile = () => {
         const generalProfile = data?.profile || {};
         
         // Backend data should now include medecinProfile
-        console.log("Backend data:", data);
-        console.log("Doctor profile:", doctorProfile);
-        console.log("Raw medecinProfile:", data?.medecinProfile);
-        console.log("User role_id:", data?.role_id);
+        console.log("Doctor profile data:", doctorProfile);
+        console.log("Raw specialty:", doctorProfile.specialty, "Type:", typeof doctorProfile.specialty);
+        console.log("Raw diplomes:", doctorProfile.diplomes);
+        console.log("Raw experiences:", doctorProfile.experiences);
+        
+        // Fix specialty if it's an array
+        let fixedSpecialty = doctorProfile.specialty;
+        if (Array.isArray(doctorProfile.specialty)) {
+          fixedSpecialty = doctorProfile.specialty[0] || "";
+          console.log("Fixed specialty from array:", fixedSpecialty);
+        }
+        
         
         // Parse horaires JSON if it exists
         let horaireStart = "";
@@ -107,29 +125,52 @@ const DoctorProfile = () => {
           }
         }
 
-        // Parse diplomas JSON if it exists
-        let diplomasArray = [];
-        if (doctorProfile.diplomas) {
+        // Parse diplomes JSON if it exists
+        let diplomesArray = [];
+        if (doctorProfile.diplomes) {
           try {
-            diplomasArray = JSON.parse(doctorProfile.diplomas);
+            diplomesArray = typeof doctorProfile.diplomes === 'string' 
+              ? JSON.parse(doctorProfile.diplomes) 
+              : doctorProfile.diplomes;
           } catch (e) {
-            console.log("Could not parse diplomas JSON:", doctorProfile.diplomas);
+            console.log("Could not parse diplomes JSON:", doctorProfile.diplomes);
           }
         }
 
+        // Parse experiences JSON if it exists
+        let experiencesArray = [];
+        if (doctorProfile.experiences) {
+          try {
+            experiencesArray = typeof doctorProfile.experiences === 'string' 
+              ? JSON.parse(doctorProfile.experiences) 
+              : doctorProfile.experiences;
+          } catch (e) {
+            console.log("Could not parse experiences JSON:", doctorProfile.experiences);
+          }
+        }
+
+        console.log("Setting form with fixedSpecialty:", fixedSpecialty);
+        
         setForm({
           name: data?.name || "",
           email: data?.email || "",
           password: "",
           password_confirmation: "",
           phone: data?.phone || "",
-          specialty: doctorProfile.specialty || "",
+          specialty: Array.isArray(doctorProfile.specialty) 
+            ? doctorProfile.specialty[0] || "" 
+            : doctorProfile.specialty || "",
           other_specialty: doctorProfile.other_specialty || "",
           experience_years: doctorProfile.experience_years || "",
           address: doctorProfile.adresse || "",
-          horaire_start: horaireStart,
-          horaire_end: horaireEnd,
-          diplomas: diplomasArray,
+          ville: doctorProfile.ville || "",
+          presentation: doctorProfile.presentation || "",
+          additional_info: doctorProfile.additional_info || "",
+          horaire_start: doctorProfile.horaire_start || horaireStart,
+          horaire_end: doctorProfile.horaire_end || horaireEnd,
+          diplomes: diplomesArray,
+          experiences: experiencesArray,
+          carte_professionnelle: doctorProfile.carte_professionnelle || "",
           certifications: doctorProfile.certifications || [],
           languages: doctorProfile.languages || [],
           bio: doctorProfile.bio || "",
@@ -169,6 +210,12 @@ const DoctorProfile = () => {
     const doctorProfile = user?.medecinProfile || user?.doctor_profile || user?.medecin_profile || {};
     const generalProfile = user?.profile || {};
     
+    // Fix specialty if it's an array
+    let fixedSpecialty = doctorProfile.specialty;
+    if (Array.isArray(doctorProfile.specialty)) {
+      fixedSpecialty = doctorProfile.specialty[0] || "";
+    }
+    
     // Parse horaires JSON if it exists
     let horaireStart = "";
     let horaireEnd = "";
@@ -182,13 +229,27 @@ const DoctorProfile = () => {
       }
     }
 
-    // Parse diplomas JSON if it exists
-    let diplomasArray = [];
-    if (doctorProfile.diplomas) {
+    // Parse diplomes JSON if it exists
+    let diplomesArray = [];
+    if (doctorProfile.diplomes) {
       try {
-        diplomasArray = JSON.parse(doctorProfile.diplomas);
+        diplomesArray = typeof doctorProfile.diplomes === 'string' 
+          ? JSON.parse(doctorProfile.diplomes) 
+          : doctorProfile.diplomes;
       } catch (e) {
-        console.log("Could not parse diplomas JSON:", doctorProfile.diplomas);
+        console.log("Could not parse diplomes JSON:", doctorProfile.diplomes);
+      }
+    }
+
+    // Parse experiences JSON if it exists
+    let experiencesArray = [];
+    if (doctorProfile.experiences) {
+      try {
+        experiencesArray = typeof doctorProfile.experiences === 'string' 
+          ? JSON.parse(doctorProfile.experiences) 
+          : doctorProfile.experiences;
+      } catch (e) {
+        console.log("Could not parse experiences JSON:", doctorProfile.experiences);
       }
     }
     
@@ -198,13 +259,20 @@ const DoctorProfile = () => {
       password: "",
       password_confirmation: "",
       phone: user?.phone || "",
-      specialty: doctorProfile.specialty || "",
+      specialty: Array.isArray(doctorProfile.specialty) 
+        ? doctorProfile.specialty[0] || "" 
+        : doctorProfile.specialty || "",
       other_specialty: doctorProfile.other_specialty || "",
       experience_years: doctorProfile.experience_years || "",
       address: doctorProfile.adresse || "",
-      horaire_start: horaireStart,
-      horaire_end: horaireEnd,
-      diplomas: diplomasArray,
+      ville: doctorProfile.ville || "",
+      presentation: doctorProfile.presentation || "",
+      additional_info: doctorProfile.additional_info || "",
+      horaire_start: doctorProfile.horaire_start || horaireStart,
+      horaire_end: doctorProfile.horaire_end || horaireEnd,
+      diplomes: diplomesArray,
+      experiences: experiencesArray,
+      carte_professionnelle: doctorProfile.carte_professionnelle || "",
       certifications: doctorProfile.certifications || [],
       languages: doctorProfile.languages || [],
       bio: doctorProfile.bio || "",
@@ -278,6 +346,9 @@ const DoctorProfile = () => {
         horaire_start: form.horaire_start,
         horaire_end: form.horaire_end,
         address: form.address,
+        ville: form.ville,
+        presentation: form.presentation,
+        additional_info: form.additional_info,
         vacation_mode: form.vacation_mode,
         vacation_auto_reactivate_date: form.vacation_auto_reactivate_date || null,
       };
@@ -319,7 +390,7 @@ const DoctorProfile = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50">
-      <div className="max-w-7xl mx-auto p-4 md:p-6">
+      <div className="max-w-6xl mx-auto p-4 md:p-6">
         <motion.button
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
@@ -330,18 +401,18 @@ const DoctorProfile = () => {
           Retour
         </motion.button>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Profile Card */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="lg:col-span-1"
-          >
-            <div className="bg-white rounded-2xl shadow-lg p-6 sticky top-6">
+        {/* Profile Card - Full Width */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6"
+        >
+          <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-center">
               {/* Avatar Section */}
-              <div className="text-center mb-6">
+              <div className="text-center">
                 <div className="relative inline-block">
-                  <div className="w-32 h-32 rounded-full bg-gradient-to-br from-blue-500 to-green-500 p-1 shadow-lg">
+                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-green-500 p-1 shadow-lg">
                     <div
                       className="w-full h-full rounded-full bg-gray-100 flex items-center justify-center overflow-hidden"
                       style={{
@@ -351,7 +422,7 @@ const DoctorProfile = () => {
                       }}
                     >
                       {!avatarUrl && (
-                        <FaUserMd className="text-4xl text-gray-400" />
+                        <FaUserMd className="text-2xl text-gray-400" />
                       )}
                     </div>
                   </div>
@@ -359,7 +430,7 @@ const DoctorProfile = () => {
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
                     onClick={onPickImage}
-                    className="absolute bottom-0 right-0 bg-blue-600 text-white p-3 rounded-full shadow-lg hover:bg-blue-700 transition"
+                    className="absolute bottom-0 right-0 bg-blue-600 text-white p-2 rounded-full shadow-lg hover:bg-blue-700 transition text-xs"
                     title="Changer de photo"
                   >
                     <FaCamera />
@@ -373,63 +444,67 @@ const DoctorProfile = () => {
                   />
                 </div>
                 
-                <h2 className="text-2xl font-bold text-gray-800 mt-4">
+                <h2 className="text-xl font-bold text-gray-800 mt-2">
                   Dr. {form.name || "Nom non renseigné"}
                 </h2>
-                <p className="text-blue-600 font-medium">
-                  {form.specialty || "Spécialité non renseignée"}
+                <p className="text-blue-600 font-medium text-sm">
+                  {Array.isArray(form.specialty) 
+                    ? (form.specialty[0] || "Spécialité non renseignée")
+                    : (form.specialty || "Spécialité non renseignée")}
                 </p>
-                
-                {/* Quick Stats */}
-                <div className="grid grid-cols-2 gap-4 mt-6">
-                  <div className="bg-blue-50 rounded-lg p-3">
-                    <FaBriefcase className="text-blue-600 mx-auto mb-2" />
-                    <p className="text-sm text-gray-600">Expérience</p>
-                    <p className="font-bold text-blue-600">
-                      {form.experience_years || "0"} ans
-                    </p>
-                  </div>
-                  <div className="bg-green-50 rounded-lg p-3">
-                    <FaStethoscope className="text-green-600 mx-auto mb-2" />
-                    <p className="text-sm text-gray-600">Statut</p>
-                    <p className="font-bold text-green-600">Actif</p>
-                  </div>
-                </div>
+              </div>
 
-                {/* Contact Info */}
-                <div className="mt-6 space-y-3">
-                  <div className="flex items-center text-gray-600">
-                    <FaEnvelope className="mr-3 text-blue-500" />
-                    <span className="text-sm">{form.email || "Email non renseigné"}</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <FaPhone className="mr-3 text-green-500" />
-                    <span className="text-sm">{form.phone || "Téléphone non renseigné"}</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <FaMapMarkerAlt className="mr-3 text-red-500" />
-                    <span className="text-sm">{form.address || "Adresse non renseignée"}</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <FaClock className="mr-3 text-purple-500" />
-                    <span className="text-sm">
-                      {form.horaire_start && form.horaire_end 
-                        ? `${form.horaire_start} - ${form.horaire_end}`
-                        : "Horaires non renseignés"
-                      }
-                    </span>
-                  </div>
+              {/* Contact Info */}
+              <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex items-center text-gray-600">
+                  <FaEnvelope className="mr-2 text-blue-500" />
+                  <span className="text-sm">{form.email || "Email non renseigné"}</span>
+                </div>
+                <div className="flex items-center text-gray-600">
+                  <FaPhone className="mr-2 text-green-500" />
+                  <span className="text-sm">{form.phone || "Téléphone non renseigné"}</span>
+                </div>
+                <div className="flex items-center text-gray-600">
+                  <FaMapMarkerAlt className="mr-2 text-red-500" />
+                  <span className="text-sm">{form.address || "Adresse non renseignée"}</span>
+                </div>
+                <div className="flex items-center text-gray-600">
+                  <FaClock className="mr-2 text-purple-500" />
+                  <span className="text-sm">
+                    {form.horaire_start && form.horaire_end 
+                      ? `${form.horaire_start} - ${form.horaire_end}`
+                      : "Horaires non renseignés"
+                    }
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Stats */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-blue-50 rounded-lg p-3 text-center">
+                  <FaBriefcase className="text-blue-600 mx-auto mb-1" />
+                  <p className="text-xs text-gray-600">Expérience</p>
+                  <p className="font-bold text-blue-600 text-sm">
+                    {form.experience_years || "0"} ans
+                  </p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-3 text-center">
+                  <FaStethoscope className="text-green-600 mx-auto mb-1" />
+                  <p className="text-xs text-gray-600">Statut</p>
+                  <p className="font-bold text-green-600 text-sm">Actif</p>
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
+        </motion.div>
 
+        <div className="grid grid-cols-1 gap-6">
           {/* Main Content */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="lg:col-span-2 space-y-6"
+            className="space-y-6"
           >
             {/* Header with Edit Toggle */}
             <div className="bg-white rounded-2xl shadow-lg p-6">
@@ -575,6 +650,24 @@ const DoctorProfile = () => {
                     )}
                   </div>
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                    <MdLocationOn className="mr-2 text-blue-500" />
+                    Ville
+                  </label>
+                  <input
+                    type="text"
+                    value={form.ville}
+                    onChange={(e) => onChange("ville", e.target.value)}
+                    disabled={!isEditing}
+                    className={`w-full px-4 py-3 rounded-xl border transition-all ${
+                      isEditing
+                        ? "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        : "border-gray-200 bg-gray-50"
+                    }`}
+                    placeholder="Votre ville"
+                  />
+                </div>
               </div>
 
               {/* Password Section */}
@@ -629,7 +722,7 @@ const DoctorProfile = () => {
               {/* Debug info */}
               {process.env.NODE_ENV === 'development' && (
                 <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded text-sm">
-                  <strong>Debug:</strong> specialty={form.specialty}, experience={form.experience_years}, address={form.address}
+                  <strong>Debug:</strong> specialty={Array.isArray(form.specialty) ? form.specialty[0] : form.specialty}, experience={form.experience_years}, address={form.address}
                 </div>
               )}
 
@@ -647,6 +740,46 @@ const DoctorProfile = () => {
                   </div>
                 </div>
               )}
+
+              {/* Presentation Section */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                  <FaUser className="mr-2 text-purple-500" />
+                  Présentation
+                </label>
+                <textarea
+                  value={form.presentation}
+                  onChange={(e) => onChange("presentation", e.target.value)}
+                  disabled={!isEditing}
+                  rows={4}
+                  className={`w-full px-4 py-3 rounded-xl border transition-all resize-none ${
+                    isEditing
+                      ? "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      : "border-gray-200 bg-gray-50"
+                  }`}
+                  placeholder="Décrivez votre approche médicale, vos domaines d'expertise, votre parcours..."
+                />
+              </div>
+
+              {/* Additional Info Section */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                  <FaCertificate className="mr-2 text-orange-500" />
+                  Informations complémentaires
+                </label>
+                <textarea
+                  value={form.additional_info}
+                  onChange={(e) => onChange("additional_info", e.target.value)}
+                  disabled={!isEditing}
+                  rows={3}
+                  className={`w-full px-4 py-3 rounded-xl border transition-all resize-none ${
+                    isEditing
+                      ? "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      : "border-gray-200 bg-gray-50"
+                  }`}
+                  placeholder="Certifications, formations spécialisées, distinctions, informations pratiques..."
+                />
+              </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
@@ -654,23 +787,29 @@ const DoctorProfile = () => {
                     <FaAward className="mr-2 text-yellow-500" />
                     Spécialité
                   </label>
-                  <select
-                    value={form.specialty}
-                    onChange={(e) => onChange("specialty", e.target.value)}
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 rounded-xl border transition-all ${
-                      isEditing
-                        ? "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        : "border-gray-200 bg-gray-50"
-                    }`}
-                  >
-                    <option value="">Choisissez une spécialité</option>
-                    {specialtyOptions.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  {isEditing ? (
+                    <select
+                      value={Array.isArray(form.specialty) ? form.specialty[0] || "" : form.specialty || ""}
+                      onChange={(e) => {
+                        console.log("Specialty changed to:", e.target.value);
+                        onChange("specialty", e.target.value);
+                      }}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    >
+                      <option value="">Choisissez une spécialité</option>
+                      {specialtyOptions.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50">
+                      {Array.isArray(form.specialty) 
+                        ? (form.specialty[0] || "Spécialité non renseignée")
+                        : (form.specialty || "Spécialité non renseignée")}
+                    </div>
+                  )}
                   {form.specialty === "Autres" && isEditing && (
                     <input
                       type="text"
@@ -734,6 +873,202 @@ const DoctorProfile = () => {
                       />
                     </div>
                   </div>
+                </div>
+              </div>
+
+              {/* Documents Section */}
+              <div className="mt-8">
+                <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                  <FaGraduationCap className="text-blue-600 mr-3" />
+                  Documents et Certifications
+                </h3>
+
+                {/* Diplomes */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                    <FaGraduationCap className="mr-2 text-blue-500" />
+                    Diplômes
+                  </label>
+                  {form.diplomes && form.diplomes.length > 0 ? (
+                    <div className="space-y-2">
+                      {form.diplomes.map((diplome, index) => (
+                        <div key={index} className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
+                          <div className="text-blue-800 font-medium">
+                            {typeof diplome === 'object' ? (
+                              <div>
+                                <div className="font-semibold">{diplome.nom || 'Diplôme'}</div>
+                                <div className="text-sm text-blue-600">
+                                  {diplome.universite} {diplome.annee && `(${diplome.annee})`}
+                                </div>
+                              </div>
+                            ) : (
+                              diplome
+                            )}
+                          </div>
+                          {isEditing && (
+                            <button
+                              onClick={() => {
+                                const newDiplomes = form.diplomes.filter((_, i) => i !== index);
+                                onChange("diplomes", newDiplomes);
+                              }}
+                              className="text-red-500 hover:text-red-700 p-1"
+                            >
+                              <FaTimes />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 text-center text-gray-500">
+                      Aucun diplôme renseigné
+                    </div>
+                  )}
+                </div>
+
+                {/* Experiences */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                    <FaBriefcase className="mr-2 text-green-500" />
+                    Expériences professionnelles
+                  </label>
+                  {form.experiences && form.experiences.length > 0 ? (
+                    <div className="space-y-2">
+                      {form.experiences.map((experience, index) => (
+                        <div key={index} className="flex items-center justify-between p-3 bg-green-50 rounded-lg border border-green-200">
+                          <div className="text-green-800 font-medium">
+                            {typeof experience === 'object' ? (
+                              <div>
+                                <div className="font-semibold">{experience.poste || 'Expérience professionnelle'}</div>
+                                <div className="text-sm text-green-600">
+                                  {experience.etablissement} {experience.ville && `- ${experience.ville}`}
+                                </div>
+                                {experience.periode && (
+                                  <div className="text-xs text-green-500">{experience.periode}</div>
+                                )}
+                                {experience.description && (
+                                  <div className="text-sm text-gray-700 mt-1">{experience.description}</div>
+                                )}
+                              </div>
+                            ) : (
+                              experience
+                            )}
+                          </div>
+                          {isEditing && (
+                            <button
+                              onClick={() => {
+                                const newExperiences = form.experiences.filter((_, i) => i !== index);
+                                onChange("experiences", newExperiences);
+                              }}
+                              className="text-red-500 hover:text-red-700 p-1"
+                            >
+                              <FaTimes />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 text-center text-gray-500">
+                      Aucune expérience renseignée
+                    </div>
+                  )}
+                </div>
+
+                {/* Carte Professionnelle - Read Only */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                    <FaLock className="mr-2 text-gray-500" />
+                    Carte professionnelle (lecture seule)
+                  </label>
+                  {form.carte_professionnelle ? (
+                    <div className="p-4 bg-gray-100 rounded-lg border border-gray-300">
+                      <div className="flex items-center justify-between">
+                        <span className="text-gray-700">Document téléchargé</span>
+                        <button
+                          onClick={() => setShowCartePreview(!showCartePreview)}
+                          className="text-blue-600 hover:text-blue-800 flex items-center gap-2"
+                        >
+                          <FaEye />
+                          {showCartePreview ? 'Masquer' : 'Voir'}
+                        </button>
+                      </div>
+                      
+                      {/* Inline Preview */}
+                      {showCartePreview && (
+                        <div className="mt-4 p-4 bg-white rounded-lg border border-gray-200">
+                          <div className="text-center">
+                            {form.carte_professionnelle.toLowerCase().includes('.pdf') ? (
+                              <div className="space-y-4">
+                                <div className="text-gray-600 mb-2">Aperçu PDF</div>
+                                <iframe
+                                  src={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
+                                  className="w-full h-96 border border-gray-300 rounded"
+                                  title="Carte Professionnelle"
+                                  onError={(e) => {
+                                    console.log('PDF iframe error:', e);
+                                    e.target.style.display = 'none';
+                                    e.target.nextSibling.style.display = 'block';
+                                  }}
+                                />
+                                <div style={{display: 'none'}} className="text-red-500 p-4">
+                                  Impossible de charger l'aperçu PDF. 
+                                  <a
+                                    href={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ml-2 text-blue-600 hover:text-blue-800 underline"
+                                  >
+                                    Ouvrir directement
+                                  </a>
+                                </div>
+                                <a
+                                  href={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800"
+                                >
+                                  <FaEye />
+                                  Ouvrir en plein écran
+                                </a>
+                              </div>
+                            ) : (
+                              <div>
+                                <img
+                                  src={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
+                                  alt="Carte Professionnelle"
+                                  className="max-w-full h-auto rounded-lg shadow-sm mx-auto"
+                                  onLoad={(e) => {
+                                    console.log('Image loaded successfully:', e.target.src);
+                                  }}
+                                  onError={(e) => {
+                                    console.log('Image error:', e.target.src);
+                                    e.target.style.display = 'none';
+                                    e.target.nextSibling.style.display = 'block';
+                                  }}
+                                />
+                                <div style={{display: 'none'}} className="text-red-500 p-4">
+                                  Impossible de charger l'image. 
+                                  <a
+                                    href={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ml-2 text-blue-600 hover:text-blue-800 underline"
+                                  >
+                                    Ouvrir directement
+                                  </a>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 text-center text-gray-500">
+                      Aucune carte professionnelle téléchargée
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

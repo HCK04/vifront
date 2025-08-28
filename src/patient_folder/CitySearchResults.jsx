@@ -1,60 +1,44 @@
-import React, { useState, useEffect } from "react";
-import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
-import { 
-  FaSearch, 
-  FaMapMarkerAlt, 
-  FaUserMd, 
-  FaHospital, 
-  FaStethoscope, 
-  FaStar,
-  FaFilter,
-  FaSort,
-  FaChevronDown,
-  FaPhone,
-  FaClock,
-  FaCalendarAlt,
-  FaArrowLeft,
-  FaHeart,
-  FaEye,
-  FaTooth,
-  FaPills
-} from "react-icons/fa";
-import api from "../api";
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { FaSearch, FaUserMd, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon } from 'react-icons/fa';
+import api from '../api';
 
-function CitySearchResults() {
+const CitySearchResults = () => {
   const { city } = useParams();
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  
-  // Search and filter states
-  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('');
-  const [sortBy, setSortBy] = useState('relevance');
-  const [showFilters, setShowFilters] = useState(false);
-  
-  // Data states
+  const [searchParams] = useSearchParams();
   const [doctors, setDoctors] = useState([]);
   const [establishments, setEstablishments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalResults, setTotalResults] = useState(0);
-  
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const resultsPerPage = 10;
+  const resultsPerPage = 20;
+  const [sortBy, setSortBy] = useState('relevance');
+  const [selectedProfessional, setSelectedProfessional] = useState(null);
+  const [activeTab, setActiveTab] = useState('essentiel');
+  
+  // Get search parameters from URL
+  const urlSearchQuery = searchParams.get('q') || '';
+  const urlSelectedSpecialty = searchParams.get('specialty') || 'all';
+  const latitude = searchParams.get('lat');
+  const longitude = searchParams.get('lng');
+  const radius = searchParams.get('radius') || 5;
+  
+  // Local state for form inputs
+  const [searchQuery, setSearchQuery] = useState(urlSearchQuery);
+  const [selectedSpecialty, setSelectedSpecialty] = useState(urlSelectedSpecialty);
 
-  // Specialties for filtering
   const specialties = [
-    { id: 'all', name: 'Toutes les spécialités', icon: FaStethoscope },
-    { id: 'medecine-generale', name: 'Médecine générale', icon: FaStethoscope },
-    { id: 'cardiologie', name: 'Cardiologie', icon: FaHeart },
-    { id: 'dermatologie', name: 'Dermatologie', icon: FaUserMd },
-    { id: 'ophtalmologie', name: 'Ophtalmologie', icon: FaEye },
-    { id: 'dentaire', name: 'Dentaire', icon: FaTooth },
-    { id: 'pediatrie', name: 'Pédiatrie', icon: FaUserMd },
-    { id: 'gynecologie', name: 'Gynécologie', icon: FaUserMd },
-    { id: 'psychiatrie', name: 'Psychiatrie', icon: FaUserMd },
-    { id: 'pharmacie', name: 'Pharmacie', icon: FaPills },
-    { id: 'clinique', name: 'Clinique', icon: FaHospital }
+    { value: 'all', label: 'Toutes les spécialités' },
+    { value: 'medecin', label: 'Médecin généraliste' },
+    { value: 'kine', label: 'Kinésithérapeute' },
+    { value: 'orthophoniste', label: 'Orthophoniste' },
+    { value: 'psychologue', label: 'Psychologue' },
+    { value: 'clinique', label: 'Clinique' },
+    { value: 'pharmacie', label: 'Pharmacie' },
+    { value: 'parapharmacie', label: 'Parapharmacie' },
+    { value: 'labo_analyse', label: 'Laboratoire d\'analyses' },
+    { value: 'centre_radiologie', label: 'Centre de radiologie' }
   ];
 
   // Fetch data based on city and search query
@@ -62,11 +46,34 @@ function CitySearchResults() {
     const fetchResults = async () => {
       setLoading(true);
       try {
-        // Fetch all users from the API
-        const response = await api.get("/users");
-        const allUsers = response.data || [];
+        // Fetch all users from the API with proximity parameters if available
+        let apiUrl = "/users";
+        if (city === "Proximité" && latitude && longitude) {
+          const params = new URLSearchParams({
+            lat: latitude,
+            lng: longitude,
+            radius: radius
+          });
+          apiUrl = `/users?${params.toString()}`;
+        }
         
-        // Filter users based on city and search criteria
+        const response = await api.get(apiUrl);
+        const allUsers = Array.isArray(response.data) ? response.data : [];
+        
+        console.log('API Response:', response.data);
+        console.log('AllUsers type:', typeof allUsers, 'isArray:', Array.isArray(allUsers));
+        console.log('Search city:', city);
+        console.log('All users from API:', allUsers.length);
+        console.log('Users with ville:', allUsers.map(user => ({ 
+          id: user.id, 
+          name: user.prenom + ' ' + user.nom, 
+          ville: user.ville, 
+          role: user.role?.name,
+          roleId: user.role_id,
+          medecinProfile: user.medecinProfile?.ville || 'No medecin profile ville'
+        })));
+        
+        // Filter users based on city/proximity and search criteria
         const filteredUsers = allUsers.filter(user => {
           if (!user) return false;
           
@@ -76,44 +83,71 @@ function CitySearchResults() {
           const isPatient = roleId === 1 || roleName.toLowerCase().includes('patient');
           const isAdmin = roleId === 3 || roleName.toLowerCase().includes('admin');
           
-          if (isPatient || isAdmin) return false;
+          if (isPatient || isAdmin) {
+            console.log(`Excluding user ${user.prenom} ${user.nom}: isPatient=${isPatient}, isAdmin=${isAdmin}, roleId=${roleId}, roleName=${roleName}`);
+            return false;
+          }
           
-          // Filter by city
-          const userCity = (user.ville || user.city || user.localisation || '').toLowerCase();
-          const searchCity = city.toLowerCase();
+          // Check if user has ville data - check multiple sources
+          const userCityFromUser = user.ville || '';
+          const userCityFromProfile = user.medecinProfile?.ville || '';
+          const userCityFromAddress = user.adresse || '';
+          const userCity = userCityFromUser || userCityFromProfile || userCityFromAddress;
           
-          if (!userCity.includes(searchCity)) return false;
+          let locationMatch = false;
+          
+          // Handle proximity search
+          if (city === "Proximité" && latitude && longitude) {
+            // For proximity search, we'll need coordinates from backend
+            // For now, we'll include all users and let backend handle proximity filtering
+            locationMatch = true;
+          } else {
+            // Regular city-based filtering - check all possible city fields
+            if (userCity) {
+              const userCityLower = userCity.toLowerCase();
+              const searchCityLower = city.toLowerCase();
+              locationMatch = userCityLower.includes(searchCityLower) || searchCityLower.includes(userCityLower);
+            } else {
+              locationMatch = false;
+            }
+            console.log(`City match for ${user.prenom} ${user.nom}: userCity="${userCity}" (sources: user.ville="${userCityFromUser}", profile.ville="${userCityFromProfile}", adresse="${userCityFromAddress}"), searchCity="${city}", match=${locationMatch}`);
+          }
           
           // Filter by search query if provided
-          if (searchQuery) {
-            const query = searchQuery.toLowerCase();
-            const name = (user.name || '').toLowerCase();
-            const firstName = (user.prenom || user.first_name || '').toLowerCase();
-            const lastName = (user.nom || user.last_name || '').toLowerCase();
-            const specialty = (user.specialite || user.specialty || '').toLowerCase();
-            const role = roleName.toLowerCase();
+          let searchMatch = true;
+          if (urlSearchQuery) {
+            const query = urlSearchQuery.toLowerCase();
+            const name = `${user.prenom || ''} ${user.nom || ''}`.toLowerCase();
+            const specialty = (user.specialite || '').toLowerCase();
+            const address = (user.adresse || '').toLowerCase();
             
-            const matchesSearch = name.includes(query) || 
-                                firstName.includes(query) || 
-                                lastName.includes(query) || 
-                                specialty.includes(query) || 
-                                role.includes(query);
-            
-            if (!matchesSearch) return false;
+            searchMatch = name.includes(query) || 
+                         specialty.includes(query) || 
+                         address.includes(query) ||
+                         userCity.toLowerCase().includes(query);
           }
           
-          // Filter by specialty if selected
-          if (selectedSpecialty && selectedSpecialty !== 'all') {
-            const userSpecialty = (user.specialite || user.specialty || '').toLowerCase();
+          // Filter by specialty if provided
+          let specialtyMatch = true;
+          if (urlSelectedSpecialty && urlSelectedSpecialty !== 'all') {
+            let userSpecialty = user.specialite || user.specialty || '';
+            // Handle array specialty
+            if (Array.isArray(userSpecialty)) {
+              userSpecialty = userSpecialty[0] || '';
+            }
+            userSpecialty = userSpecialty.toLowerCase();
             const userRole = roleName.toLowerCase();
             
-            if (!userSpecialty.includes(selectedSpecialty.replace('-', ' ')) && 
-                !userRole.includes(selectedSpecialty.replace('-', ' '))) {
-              return false;
-            }
+            specialtyMatch = userSpecialty.includes(urlSelectedSpecialty.replace('-', ' ')) || 
+                           userRole.includes(urlSelectedSpecialty.replace('-', ' '));
           }
           
-          return true;
+          const finalMatch = locationMatch && searchMatch && specialtyMatch;
+          if (!finalMatch) {
+            console.log(`Filtered out ${user.prenom} ${user.nom}: locationMatch=${locationMatch}, searchMatch=${searchMatch}, specialtyMatch=${specialtyMatch}`);
+          }
+          
+          return finalMatch;
         });
         
         // Separate doctors and establishments
@@ -127,8 +161,10 @@ function CitySearchResults() {
           return ['clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie', 'hopital'].includes(roleName);
         });
         
-        setDoctors(doctorsList);
-        setEstablishments(establishmentsList);
+        console.log(`Filtered users: ${filteredUsers.length}, Doctors: ${doctorsList.length}, Establishments: ${establishmentsList.length}`);
+        
+        setDoctors(doctorsList.map(formatUserForDisplay));
+        setEstablishments(establishmentsList.map(formatUserForDisplay));
         setTotalResults(filteredUsers.length);
         
       } catch (error) {
@@ -183,12 +219,19 @@ function CitySearchResults() {
       category = 'Centre de radiologie';
     }
     
+    // Handle specialty array conversion
+    let displaySpecialty = user.specialite || user.specialty || category;
+    if (Array.isArray(displaySpecialty)) {
+      displaySpecialty = displaySpecialty[0] || category;
+    }
+    
     return {
       ...user,
-      displayName: title ? `${title} ${displayName}` : displayName,
+      displayName: displayName, // Remove title prefix here since we add it in display
+      title: title, // Store title separately
       category,
-      specialty: user.specialite || user.specialty || category,
-      location: user.ville || user.city || user.adresse || user.address || city,
+      specialty: displaySpecialty,
+      location: user.ville || user.medecinProfile?.ville || user.city || user.adresse || user.address || city,
       phone: user.telephone || user.phone || '',
       rating: 4.5 + Math.random() * 0.5, // Mock rating
       reviewCount: Math.floor(Math.random() * 50) + 10 // Mock review count
@@ -204,275 +247,299 @@ function CitySearchResults() {
     navigate(`/recherche/${city}?${params.toString()}`, { replace: true });
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => navigate('/')}
-                className="flex items-center gap-2 text-gray-600 hover:text-blue-600 transition-colors"
-              >
-                <FaArrowLeft className="h-4 w-4" />
-                <span className="font-medium">Retour</span>
-              </button>
-              <div className="flex items-center gap-2">
-                <img src="/visante.png" alt="Vi-santé" className="h-8 w-auto" />
-                <span className="text-xl font-bold text-blue-600">Vi-santé</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Search Header */}
-      <div className="bg-blue-600 text-white py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-6">
-            <h1 className="text-2xl md:text-3xl font-bold mb-2">
-              Professionnels de santé à {city}
-            </h1>
-            <p className="text-blue-100">
-              {totalResults} professionnel{totalResults > 1 ? 's' : ''} trouvé{totalResults > 1 ? 's' : ''}
-            </p>
-          </div>
-
-          {/* Search Form */}
-          <form onSubmit={handleSearch} className="bg-white rounded-lg p-4 shadow-lg">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2">
-                <div className="relative">
-                  <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Rechercher un professionnel, spécialité..."
-                    className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
-              <div>
-                <select
-                  value={selectedSpecialty}
-                  onChange={(e) => setSelectedSpecialty(e.target.value)}
-                  className="w-full py-3 px-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  {specialties.map(specialty => (
-                    <option key={specialty.id} value={specialty.id}>
-                      {specialty.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+return (
+  <div className="min-h-screen bg-gray-50">
+    {/* Doctolib-style Header */}
+    <header className="fixed top-0 left-0 right-0 z-50 bg-white shadow-sm border-b border-gray-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16">
+          {/* Logo */}
+          <div className="flex items-center">
             <button
-              type="submit"
-              className="mt-4 w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-colors"
+              onClick={() => navigate('/')}
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity"
             >
-              Rechercher
+              <img
+                src="/visante.png"
+                alt="Vi-santé logo"
+                className="h-8 w-auto"
+              />
+              <span className="text-2xl font-bold text-blue-600">
+                Vi-santé
+              </span>
             </button>
-          </form>
+          </div>
+          
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center space-x-8">
+            <button
+              onClick={() => navigate('/')}
+              className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors"
+            >
+              Accueil
+            </button>
+            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
+              Spécialités
+            </a>
+            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
+              Établissements
+            </a>
+            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
+              Aide
+            </a>
+          </nav>
+          
+          {/* Desktop Auth Buttons */}
+          <div className="hidden md:flex items-center space-x-3">
+            <button 
+              onClick={() => navigate('/practitioner-connect')}
+              className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
+            >
+              Vous êtes un praticien ?
+            </button>
+            <button className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors">
+              Portail Patient
+            </button>
+          </div>
+          
+          {/* Mobile Menu Button */}
+          <div className="md:hidden">
+            <button
+              onClick={() => navigate('/')}
+              className="flex items-center gap-2 text-gray-600 hover:text-blue-600 transition-colors p-2"
+            >
+              <FaArrowLeft className="h-4 w-4" />
+              <span className="font-medium text-sm">Retour</span>
+            </button>
+          </div>
         </div>
       </div>
+    </header>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Filters Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg shadow-sm p-6 sticky top-4">
-              <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <FaFilter className="h-4 w-4" />
-                Filtres
-              </h3>
-              
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Spécialité
-                  </label>
-                  <select
-                    value={selectedSpecialty}
-                    onChange={(e) => setSelectedSpecialty(e.target.value)}
-                    className="w-full py-2 px-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    {specialties.map(specialty => (
-                      <option key={specialty.id} value={specialty.id}>
-                        {specialty.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Trier par
-                  </label>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full py-2 px-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="relevance">Pertinence</option>
-                    <option value="rating">Note</option>
-                    <option value="name">Nom</option>
-                    <option value="distance">Distance</option>
-                  </select>
-                </div>
+    {/* Search Header - Enhanced */}
+    <div className="bg-gradient-to-br from-blue-50 to-green-50 border-b py-8" style={{marginTop: '64px'}}>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="mb-6">
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">
+            Médecins à {city}
+          </h1>
+          <p className="text-gray-600">
+            {totalResults} médecin{totalResults > 1 ? 's' : ''} trouvé{totalResults > 1 ? 's' : ''}
+          </p>
+        </div>
+
+        {/* Enhanced Search Form */}
+        <div className="bg-white rounded-2xl shadow-lg p-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1 relative">
+              <div className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-blue-50 rounded-full p-2">
+                <FaSearch className="text-blue-600 h-4 w-4" />
               </div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un médecin, spécialité ou établissement..."
+                className="w-full pl-16 pr-4 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-0 focus:border-blue-500 text-lg bg-gray-50 focus:bg-white transition-all duration-200"
+              />
             </div>
-          </div>
-
-          {/* Results */}
-          <div className="lg:col-span-3">
-            {loading ? (
-              <div className="text-center py-12">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-                <p className="mt-4 text-gray-600">Recherche en cours...</p>
+            
+            <div className="md:w-64 relative">
+              <div className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-green-50 rounded-full p-2">
+                <FaMapMarkerAlt className="text-green-600 h-4 w-4" />
               </div>
-            ) : paginatedResults.length > 0 ? (
-              <div className="space-y-4">
-                {paginatedResults.map((user) => {
-                  const formattedUser = formatUserForDisplay(user);
-                  return (
-                    <div key={user.id} className="bg-white rounded-lg shadow-sm border hover:shadow-md transition-shadow">
-                      <div className="p-6">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-start gap-4">
-                              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <FaUserMd className="h-8 w-8 text-blue-600" />
-                              </div>
-                              
-                              <div className="flex-1 min-w-0">
-                                <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                                  {formattedUser.displayName}
-                                </h3>
-                                
-                                <div className="flex items-center gap-2 mb-2">
-                                  <span className="inline-block bg-blue-100 text-blue-800 text-xs font-medium px-2 py-1 rounded-full">
-                                    {formattedUser.category}
-                                  </span>
-                                  {formattedUser.specialty && formattedUser.specialty !== formattedUser.category && (
-                                    <span className="text-sm text-gray-600">
-                                      {formattedUser.specialty}
-                                    </span>
-                                  )}
-                                </div>
-                                
-                                <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
-                                  <div className="flex items-center gap-1">
-                                    <FaMapMarkerAlt className="h-3 w-3" />
-                                    <span>{formattedUser.location}</span>
-                                  </div>
-                                  {formattedUser.phone && (
-                                    <div className="flex items-center gap-1">
-                                      <FaPhone className="h-3 w-3" />
-                                      <span>{formattedUser.phone}</span>
-                                    </div>
-                                  )}
-                                </div>
-                                
-                                <div className="flex items-center gap-2 mb-4">
-                                  <div className="flex items-center">
-                                    {[...Array(5)].map((_, i) => (
-                                      <FaStar
-                                        key={i}
-                                        className={`h-4 w-4 ${
-                                          i < Math.floor(formattedUser.rating)
-                                            ? 'text-yellow-400'
-                                            : 'text-gray-300'
-                                        }`}
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className="text-sm text-gray-600">
-                                    {formattedUser.rating.toFixed(1)} ({formattedUser.reviewCount} avis)
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="flex flex-col gap-2 ml-4">
-                            <Link
-                              to={`/medecins/${user.id}`}
-                              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors text-center"
-                            >
-                              Voir le profil
-                            </Link>
-                            <button className="border border-blue-600 text-blue-600 hover:bg-blue-50 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
-                              <FaCalendarAlt className="h-3 w-3 inline mr-1" />
-                              Prendre RDV
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {/* Pagination */}
-                {totalPages > 1 && (
-                  <div className="flex justify-center items-center gap-2 mt-8">
-                    <button
-                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                      disabled={currentPage === 1}
-                      className="px-3 py-2 border border-gray-300 rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
-                    >
-                      Précédent
-                    </button>
-                    
-                    {[...Array(totalPages)].map((_, i) => (
-                      <button
-                        key={i + 1}
-                        onClick={() => setCurrentPage(i + 1)}
-                        className={`px-3 py-2 border rounded-md ${
-                          currentPage === i + 1
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'border-gray-300 hover:bg-gray-50'
-                        }`}
-                      >
-                        {i + 1}
-                      </button>
-                    ))}
-                    
-                    <button
-                      onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                      disabled={currentPage === totalPages}
-                      className="px-3 py-2 border border-gray-300 rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
-                    >
-                      Suivant
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="text-center py-12">
-                <FaSearch className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  Aucun résultat trouvé
-                </h3>
-                <p className="text-gray-600 mb-4">
-                  Essayez de modifier vos critères de recherche
-                </p>
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedSpecialty('all');
-                  }}
-                  className="text-blue-600 hover:text-blue-700 font-medium"
-                >
-                  Réinitialiser les filtres
-                </button>
-              </div>
-            )}
+              <input
+                type="text"
+                value={city}
+                readOnly
+                className="w-full pl-16 pr-4 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 bg-gray-100 text-lg cursor-not-allowed"
+              />
+            </div>
+            
+            <button
+              onClick={handleSearch}
+              className="bg-gradient-to-r from-blue-600 to-green-500 text-white px-8 py-4 rounded-2xl font-semibold text-lg hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 whitespace-nowrap"
+            >
+              🔍 Rechercher
+            </button>
           </div>
         </div>
       </div>
     </div>
+
+    {/* Enhanced Filters Bar */}
+    <div className="bg-white border-b shadow-sm py-4">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <FaFilter className="h-4 w-4 text-blue-600" />
+              <span className="text-sm font-semibold text-gray-700">Filtres:</span>
+            </div>
+            
+            <div className="relative">
+              <select
+                value={selectedSpecialty}
+                onChange={(e) => setSelectedSpecialty(e.target.value)}
+                className="appearance-none bg-gradient-to-r from-blue-50 to-blue-100 border-2 border-blue-200 rounded-xl px-4 py-2 pr-8 text-sm font-medium text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 hover:from-blue-100 hover:to-blue-200"
+              >
+                {specialties.map(specialty => (
+                  <option key={specialty.value} value={specialty.value}>
+                    {specialty.label}
+                  </option>
+                ))}
+              </select>
+              <FaChevronDown className="absolute right-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-blue-600 pointer-events-none" />
+            </div>
+            
+            <div className="flex gap-2">
+              <button className="flex items-center gap-2 px-4 py-2 text-sm bg-gradient-to-r from-green-50 to-green-100 border-2 border-green-200 rounded-xl font-medium text-green-800 hover:from-green-100 hover:to-green-200 transition-all duration-200 transform hover:scale-105">
+                <FaClock className="h-3 w-3" />
+                Disponible aujourd'hui
+              </button>
+              <button className="flex items-center gap-2 px-4 py-2 text-sm bg-gradient-to-r from-purple-50 to-purple-100 border-2 border-purple-200 rounded-xl font-medium text-purple-800 hover:from-purple-100 hover:to-purple-200 transition-all duration-200 transform hover:scale-105">
+                📱 Téléconsultation
+              </button>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold text-gray-700">Trier par:</span>
+            <div className="relative">
+              <select className="appearance-none bg-gradient-to-r from-gray-50 to-gray-100 border-2 border-gray-200 rounded-xl px-4 py-2 pr-8 text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 hover:from-gray-100 hover:to-gray-200">
+                <option>⭐ Pertinence</option>
+                <option>📍 Distance</option>
+                <option>🕐 Disponibilité</option>
+                <option>⭐ Note</option>
+              </select>
+              <FaChevronDown className="absolute right-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-gray-600 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* Main Content */}
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      {/* Results */}
+      <div className="">
+
+        {loading ? (
+          <div className="flex justify-center items-center py-16">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+              <p className="text-gray-600 text-lg">Recherche en cours...</p>
+            </div>
+          </div>
+        ) : paginatedResults.length > 0 ? (
+          <div className="space-y-4">
+            {paginatedResults.map((user) => {
+              const formattedUser = formatUserForDisplay(user);
+              return (
+                <div key={user.id} className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200 border border-gray-200">
+                  <div className="p-6">
+                    <div className="flex items-start justify-between">
+                      {/* Left Section - Doctor Info */}
+                      <div className="flex items-start gap-4 flex-1">
+                        {/* Doctor Avatar */}
+                        <div className="w-16 h-16 bg-gradient-to-br from-teal-100 to-teal-200 rounded-full flex items-center justify-center flex-shrink-0">
+                          <FaUserMd className="text-teal-600 h-8 w-8" />
+                        </div>
+                        
+                        {/* Doctor Details */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between mb-2">
+                            <h3 className="text-lg font-semibold text-gray-900">
+                              {formattedUser.title ? `${formattedUser.title} ${formattedUser.displayName}` : formattedUser.displayName}
+                            </h3>
+                            <div className="flex items-center gap-1 text-sm">
+                              <div className="flex items-center">
+                                {[...Array(5)].map((_, i) => (
+                                  <FaStar
+                                    key={i}
+                                    className={`h-3 w-3 ${
+                                      i < Math.floor(formattedUser.rating)
+                                        ? 'text-yellow-400'
+                                        : 'text-gray-300'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <span className="text-gray-600 ml-1">
+                                {formattedUser.rating.toFixed(1)} ({formattedUser.reviewCount})
+                              </span>
+                            </div>
+                          </div>
+                          
+                          <div className="inline-flex items-center bg-teal-50 text-teal-700 px-2 py-1 rounded text-sm font-medium mb-3">
+                            {Array.isArray(formattedUser.specialty) 
+                              ? formattedUser.specialty[0] || formattedUser.category
+                              : formattedUser.specialty || formattedUser.category}
+                          </div>
+                          
+                          <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                            <div className="flex items-center gap-1">
+                              <FaMapMarkerAlt className="h-4 w-4 text-gray-400" />
+                              <span>{formattedUser.location}</span>
+                            </div>
+                            {formattedUser.phone && (
+                              <div className="flex items-center gap-1">
+                                <FaPhone className="h-4 w-4 text-gray-400" />
+                                <span>{formattedUser.phone}</span>
+                              </div>
+                            )}
+                          </div>
+                          
+                          <div className="flex items-center gap-3 text-sm">
+                            <span className="inline-flex items-center text-green-600 bg-green-50 px-2 py-1 rounded-full text-xs font-medium">
+                              ✓ Disponible
+                            </span>
+                            <span className="text-gray-500">Prochaine disponibilité: Aujourd'hui</span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Right Section - Action Buttons */}
+                      <div className="flex flex-col gap-2 ml-6">
+                        <button className="bg-teal-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-teal-700 transition-colors text-sm whitespace-nowrap">
+                          Prendre RDV
+                        </button>
+                        <button 
+                          onClick={() => navigate(`/recherche/profil/${user.id}`)}
+                          className="border border-gray-300 text-gray-700 px-6 py-2 rounded-lg font-medium hover:bg-gray-50 transition-colors text-sm whitespace-nowrap"
+                        >
+                          Voir profil
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center py-16">
+            <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <FaSearch className="h-12 w-12 text-gray-400" />
+            </div>
+            <h3 className="text-2xl font-bold text-gray-900 mb-3">Aucun praticien trouvé</h3>
+            <p className="text-gray-600 mb-6 text-lg">Essayez de modifier vos critères de recherche ou élargissez votre zone géographique</p>
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedSpecialty('all');
+                navigate(`/recherche/${city}`, { replace: true });
+              }}
+              className="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-blue-700 transition-colors"
+            >
+              🔄 Réinitialiser les filtres
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
   );
 }
 

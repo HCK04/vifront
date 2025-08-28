@@ -326,6 +326,8 @@ function Acceuil() {
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [userLocation, setUserLocation] = useState(null);
+  const [locationLoading, setLocationLoading] = useState(false);
   const [filteredCities, setFilteredCities] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [establishments, setEstablishments] = useState([]);
@@ -340,9 +342,58 @@ function Acceuil() {
     "Tiznit", "Tan-Tan", "Ouarzazate", "Errachidia", "Zagora", "Midelt"
   ];
 
+  // Get user's current location and reverse geocode to get city name
+  const getCurrentLocation = () => {
+    setLocationLoading(true);
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude } = position.coords;
+          setUserLocation({ lat: latitude, lng: longitude });
+          
+          try {
+            // Use free OpenStreetMap Nominatim service for reverse geocoding
+            const response = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=fr`
+            );
+            
+            if (response.ok) {
+              const data = await response.json();
+              const address = data.address;
+              const city = address.city || address.town || address.village || address.county;
+              const region = address.state || address.region;
+              
+              const locationName = city || "Proximité";
+              setSelectedCity(locationName);
+              setCitySearchQuery(locationName);
+            } else {
+              setSelectedCity("Proximité");
+              setCitySearchQuery("Proximité");
+            }
+          } catch (error) {
+            console.error("Error reverse geocoding:", error);
+            setSelectedCity("Proximité");
+            setCitySearchQuery("Proximité");
+          }
+          
+          setShowCityDropdown(false);
+          setLocationLoading(false);
+        },
+        (error) => {
+          console.error("Error getting location:", error);
+          alert("Impossible d'obtenir votre position. Veuillez vérifier vos paramètres de géolocalisation.");
+          setLocationLoading(false);
+        }
+      );
+    } else {
+      alert("La géolocalisation n'est pas supportée par votre navigateur.");
+      setLocationLoading(false);
+    }
+  };
+
   // Filter cities based on search
   useEffect(() => {
-    if (citySearchQuery.length > 0) {
+    if (citySearchQuery.length > 0 && citySearchQuery !== "Proximité") {
       const filtered = cities.filter(city => 
         city.toLowerCase().includes(citySearchQuery.toLowerCase())
       );
@@ -653,6 +704,13 @@ function Acceuil() {
         params.set('q', searchQuery.trim());
       }
       
+      // Add location data for proximity search
+      if (cityToSearch === "Proximité" && userLocation) {
+        params.set('lat', userLocation.lat.toString());
+        params.set('lng', userLocation.lng.toString());
+        params.set('radius', '5'); // 5km radius
+      }
+      
       const searchUrl = `/recherche/${encodeURIComponent(cityToSearch)}${params.toString() ? '?' + params.toString() : ''}`;
       navigate(searchUrl);
     } else if (searchQuery.trim()) {
@@ -706,87 +764,84 @@ function Acceuil() {
 
   return (
     <>
-      {/* Header with smooth hide/show animation */}
+      {/* Doctolib-style Header */}
       <header
-        className={`border-b bg-white sticky top-0 z-50 shadow-xl rounded-b-2xl transition-transform duration-500 ${
+        className={`border-b border-gray-200 bg-white sticky top-0 z-50 shadow-sm transition-transform duration-500 ${
           showHeader ? "translate-y-0" : "-translate-y-full"
         }`}
         style={{
           willChange: "transform",
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
             {/* Logo */}
-            <div className="flex items-center gap-2">
-              <img
-                src="/visante.png"
-                alt="Vi-santé logo"
-                className="h-8 w-auto"
-              />
-              <span className="text-2xl md:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 to-green-400 bg-clip-text text-transparent">
-                Vi-santé
-              </span>
+            <div className="flex items-center">
+              <div className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer">
+                <img
+                  src="/visante.png"
+                  alt="Vi-santé logo"
+                  className="h-8 w-auto"
+                />
+                <span className="text-2xl font-bold text-blue-600">
+                  Vi-santé
+                </span>
+              </div>
             </div>
-            {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center gap-4 lg:gap-6">
+            
+            {/* Desktop Navigation */}
+            <nav className="hidden md:flex items-center space-x-8">
               <a
-                className="px-4 py-2 rounded-xl text-gray-600 font-semibold transition-all duration-200 shadow-sm text-sm md:text-base
-      hover:bg-blue-600 hover:text-white hover:scale-105 hover:shadow-lg"
+                className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
                 onClick={scrollToServices}
-                style={{ cursor: "pointer" }}
               >
                 Services
               </a>
               <a
-                className="px-4 py-2 rounded-xl text-gray-600 font-semibold transition-all duration-200 shadow-sm text-sm md:text-base
-      hover:bg-blue-600 hover:text-white hover:scale-105 hover:shadow-lg"
+                className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
                 onClick={scrollToTarifs}
-                style={{ cursor: "pointer" }}
               >
                 Tarifs
               </a>
               <a
-                className="px-4 py-2 rounded-xl text-gray-600 font-semibold transition-all duration-200 shadow-sm text-sm md:text-base
-      hover:bg-blue-600 hover:text-white hover:scale-105 hover:shadow-lg"
+                className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
                 onClick={scrollToHowItWorks}
-                style={{ cursor: "pointer" }}
               >
                 Comment ça marche
               </a>
               <a
-                className="px-4 py-2 rounded-xl text-gray-600 font-semibold transition-all duration-200 shadow-sm text-sm md:text-base
-      hover:bg-blue-600 hover:text-white hover:scale-105 hover:shadow-lg"
+                className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
                 onClick={scrollToContact}
-                style={{ cursor: "pointer" }}
               >
                 Contact
               </a>
             </nav>
-            {/* Desktop Buttons */}
-            <div className="hidden md:flex items-center gap-2 md:gap-3">
+            
+            {/* Desktop Auth Buttons */}
+            <div className="hidden md:flex items-center space-x-3">
               <Link
-                to="/auth"
-                className="px-4 py-2 rounded-xl border border-blue-600 bg-white text-blue-600 font-semibold transition-all duration-200 shadow-sm hover:bg-blue-600 hover:text-white hover:scale-105 text-sm md:text-base"
+                to="/practitioner-connect"
+                className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
               >
-                Se connecter
+                Vous êtes un praticien ?
               </Link>
               <Link
                 to="/auth?sinscrire"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg hover:scale-105 text-sm md:text-base"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors"
               >
-                S'inscrire
+                Portail Patient
               </Link>
             </div>
-            {/* Hamburger for mobile */}
+            
+            {/* Mobile Menu Button */}
             <button
-              className="md:hidden flex items-center justify-center p-2 rounded-lg border border-gray-200 hover:bg-gray-100 transition"
+              className="md:hidden flex items-center justify-center p-2 rounded-lg hover:bg-gray-100 transition"
               onClick={() => setNavOpen(!navOpen)}
               aria-label="Ouvrir le menu"
             >
               {navOpen ? (
                 <svg
-                  className="w-7 h-7 text-blue-600"
+                  className="w-6 h-6 text-gray-600"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -799,7 +854,7 @@ function Acceuil() {
                   />
                 </svg>
               ) : (
-                <RxHamburgerMenu className="w-7 h-7 text-blue-600" />
+                <RxHamburgerMenu className="w-6 h-6 text-gray-600" />
               )}
             </button>
           </div>
@@ -910,103 +965,40 @@ function Acceuil() {
                       />
                     </div>
                     
-                    {/* Search Suggestions Dropdown - Live Results */}
-                    {showSearchSuggestions && (
-                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-50" style={{maxHeight: '320px', overflowY: 'auto'}}>
-                        <div className="py-2">
-                          {searchSuggestions.length > 0 ? (
-                            searchSuggestions.map((suggestion, index) => (
-                              <div
-                                key={index}
-                                className="px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors duration-150 border-l-4 border-transparent hover:border-blue-500"
-                                onClick={() => {
-                                  setSearchQuery(suggestion.name);
-                                  setShowSearchSuggestions(false);
-                                }}
-                              >
-                                <div className="flex items-start gap-3">
-                                  <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
-                                    suggestion.type === 'doctor' || suggestion.type === 'specialist' 
-                                      ? 'bg-blue-100 text-blue-600' 
-                                      : suggestion.type === 'dentist'
-                                      ? 'bg-yellow-100 text-yellow-600'
-                                      : suggestion.type === 'nurse'
-                                      ? 'bg-purple-100 text-purple-600'
-                                      : suggestion.type === 'pharmacy'
-                                      ? 'bg-red-100 text-red-600'
-                                      : suggestion.type === 'hospital'
-                                      ? 'bg-green-100 text-green-600'
-                                      : suggestion.type === 'clinic'
-                                      ? 'bg-teal-100 text-teal-600'
-                                      : suggestion.type === 'lab'
-                                      ? 'bg-indigo-100 text-indigo-600'
-                                      : 'bg-gray-100 text-gray-600'
-                                  }`}>
-                                    {(suggestion.type === 'doctor' || suggestion.type === 'specialist') ? (
-                                      <FaUserMd className="h-4 w-4" />
-                                    ) : suggestion.type === 'dentist' ? (
-                                      <FaTooth className="h-4 w-4" />
-                                    ) : suggestion.type === 'nurse' ? (
-                                      <FaUser className="h-4 w-4" />
-                                    ) : suggestion.type === 'pharmacy' ? (
-                                      <FaPills className="h-4 w-4" />
-                                    ) : suggestion.type === 'hospital' ? (
-                                      <FaHospital className="h-4 w-4" />
-                                    ) : suggestion.type === 'clinic' ? (
-                                      <FaStethoscope className="h-4 w-4" />
-                                    ) : suggestion.type === 'lab' ? (
-                                      <FaHeart className="h-4 w-4" />
-                                    ) : (
-                                      <FaHospital className="h-4 w-4" />
-                                    )}
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-gray-900 truncate">{suggestion.name}</div>
-                                    <div className="text-sm text-gray-600 mt-0.5">
-                                      <span className="inline-block bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full text-xs font-medium mr-2">
-                                        {suggestion.category}
-                                      </span>
-                                      {suggestion.specialty}
-                                      {suggestion.location && (
-                                        <span className="text-gray-400"> • {suggestion.location}</span>
-                                      )}
-                                    </div>
-                                    {suggestion.experience && (
-                                      <div className="text-xs text-gray-500 mt-1 truncate">
-                                        {suggestion.experience}
-                                      </div>
-                                    )}
-                                    {suggestion.phone && (
-                                      <div className="text-xs text-blue-600 mt-1">
-                                        📞 {suggestion.phone}
-                                      </div>
-                                    )}
-                                  </div>
-                                  <div className="flex-shrink-0">
-                                    <FaChevronRight className="h-3 w-3 text-gray-400" />
-                                  </div>
+                    {showSearchSuggestions && searchSuggestions.length > 0 && (
+                      <div className="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1 max-h-80 overflow-y-auto">
+                        {searchSuggestions.slice(0, 8).map((suggestion, index) => (
+                          <div
+                            key={index}
+                            className="p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-center gap-3"
+                            onClick={() => {
+                              setSearchQuery(suggestion.name);
+                              setShowSearchSuggestions(false);
+                            }}
+                          >
+                            <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
+                              <suggestion.type className="h-5 w-5 text-blue-600" />
+                            </div>
+                            <div className="flex-grow">
+                              <div className="font-medium text-gray-900">{suggestion.name}</div>
+                              <div className="text-sm text-gray-500">{suggestion.specialty}</div>
+                              {suggestion.location && (
+                                <div className="text-xs text-gray-400 flex items-center gap-1">
+                                  <FaMapMarkerAlt className="h-3 w-3" />
+                                  {suggestion.location}
                                 </div>
-                              </div>
-                            ))
-                          ) : searchQuery.length > 0 ? (
-                            <div className="px-4 py-6 text-center text-gray-500">
-                              <FaSearch className="h-8 w-8 mx-auto mb-2 text-gray-300" />
-                              <p>Aucun résultat trouvé pour "{searchQuery}"</p>
-                              <p className="text-sm mt-1">Essayez avec d'autres mots-clés</p>
+                              )}
                             </div>
-                          ) : (
-                            <div className="px-4 py-6 text-center text-gray-500">
-                              <FaUserMd className="h-8 w-8 mx-auto mb-2 text-gray-300" />
-                              <p>Commencez à taper pour voir les suggestions</p>
-                              <p className="text-sm mt-1">Médecins, spécialités, établissements...</p>
+                            <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full">
+                              {suggestion.category}
                             </div>
-                          )}
-                        </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
                   
-                  {/* City Dropdown */}
+                  {/* City Dropdown with Proximity Icon */}
                   <div className="relative city-dropdown">
                     <div className="relative">
                       <div className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-green-50 rounded-full p-2">
@@ -1021,19 +1013,35 @@ function Acceuil() {
                         }}
                         onFocus={() => setShowCityDropdown(true)}
                         placeholder={selectedCity || "Ville"}
-                        className="w-full pl-16 pr-10 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-0 focus:border-green-500 text-lg bg-gray-50 focus:bg-white transition-all duration-200"
+                        className="w-full pl-16 pr-16 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-0 focus:border-green-500 text-lg bg-gray-50 focus:bg-white transition-all duration-200"
                       />
-                      <FaChevronDown className={`absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4 transition-transform ${showCityDropdown ? 'rotate-180' : ''}`} />
+                      {/* Proximity Icon Button */}
+                      <button
+                        type="button"
+                        onClick={getCurrentLocation}
+                        disabled={locationLoading}
+                        className={`absolute right-3 top-1/2 transform -translate-y-1/2 p-2 rounded-full transition-all duration-200 ${
+                          selectedCity === "Proximité" 
+                            ? "bg-blue-600 text-white" 
+                            : "bg-blue-50 hover:bg-blue-100 text-blue-600"
+                        } ${locationLoading ? "opacity-50" : ""}`}
+                        title="Rechercher à proximité"
+                      >
+                        {locationLoading ? (
+                          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                        ) : (
+                          <FaMapMarkerAlt className="h-4 w-4" />
+                        )}
+                      </button>
                     </div>
-                    
-                    {/* City Dropdown Menu */}
                     {showCityDropdown && (
-                      <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-lg z-50" style={{maxHeight: '240px', overflowY: 'auto'}}>
-                        <div
-                          className="p-3 hover:bg-gray-50 cursor-pointer text-gray-500 border-b border-gray-100 sticky top-0 bg-white"
+                      <div className="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1">
+                        <div 
+                          className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 text-gray-900 font-medium"
                           onClick={() => {
                             setSelectedCity("");
                             setCitySearchQuery("");
+                            setUserLocation(null);
                             setShowCityDropdown(false);
                           }}
                         >
@@ -1048,6 +1056,7 @@ function Acceuil() {
                                 onClick={() => {
                                   setSelectedCity(city);
                                   setCitySearchQuery(city);
+                                  setUserLocation(null);
                                   setShowCityDropdown(false);
                                 }}
                               >

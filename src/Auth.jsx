@@ -4,12 +4,16 @@ import {
   MdLock,
   MdPhone,
   MdAccessTime,
+  MdMedicalServices,
 } from "react-icons/md";
 import {
   AiOutlineFileText,
   AiOutlinePlus,
   AiOutlineMinus,
   AiOutlineCheckCircle,
+  AiOutlineDelete,
+  AiOutlineUpload,
+  AiOutlineIdcard,
 } from "react-icons/ai";
 import {
   BiLoaderAlt,
@@ -28,6 +32,16 @@ import {
   FaCheckCircle,
   FaArrowRight,
   FaNotesMedical,
+  FaGraduationCap,
+  FaBriefcase,
+  FaIdCard,
+  FaTrash,
+  FaCreditCard,
+  FaBus,
+  FaInfoCircle,
+  FaCalendarAlt,
+  FaPhoneAlt,
+  FaUserCheck,
 } from "react-icons/fa";
 import {
   BsInfoCircleFill,
@@ -78,7 +92,7 @@ const roleCategories = {
   ],
 };
 
-function Auth() {
+function Auth({ allowedCategories = null }) {
   const location = useLocation();
   const [step, setStep] = useState("login");
   const [tab, setTab] = useState("login");
@@ -90,41 +104,89 @@ function Auth() {
     chronic: false,
   });
   const [selectedTimeSlots, setSelectedTimeSlots] = useState([]);
-  const [diplomaFile, setDiplomaFile] = useState(null);
   const [loginForm, setLoginForm] = useState({
     email: "",
     password: "",
   });
   const [registerForm, setRegisterForm] = useState({
-    email: "",
-    password: "",
-    password_confirmation: "",
-    name: "",
-    phone: "",
+    email: "test@example.com",
+    password: "Test123!@#",
+    password_confirmation: "Test123!@#",
+    name: "Dr. Ahmed Benali",
+    phone: "0612345678",
     role_id: null,
-    age: "",
-    gender: "",
-    blood_type: "",
-    allergies: [],
-    chronic_diseases: [],
-    specialty: [],
+    age: "35",
+    gender: "male",
+    blood_type: "A+",
+    allergies: ["Aucune"],
+    chronic_diseases: ["Aucune"],
+    specialty: ["Cardiologie"],
     other_specialty: "",
-    horaire_start: "",
-    horaire_end: "",
-    diplomas: [],
-    adresse: "",
-    ville: "",
-    nom_etablissement: "",
-    gerant_name: "",
-    nbr_personnel: "",
-    localisation: "",
-    services: [],
+    horaire_start: "08:00",
+    horaire_end: "18:00",
+    adresse: "123 Avenue Mohammed V, Quartier Maarif",
+    ville: "Casablanca",
+    nom_etablissement: "Clinique Al Amal",
+    responsable_name: "Dr. Fatima Zahra",
+    services: ["Consultation générale", "Urgences"],
     other_service: "",
+    // CV fields for healthcare professionals
+    presentation: "Médecin cardiologue expérimenté avec plus de 10 ans d'expérience dans le traitement des maladies cardiovasculaires. Spécialisé dans l'échocardiographie et les interventions cardiaques non invasives.",
+    carte_professionnelle: null,
+    diplomes: [
+      {
+        annee: "2010",
+        universite: "Université Mohammed V",
+        nom: "Diplôme d'État de docteur en médecine",
+        fichier: null
+      },
+      {
+        annee: "2013",
+        universite: "CHU Ibn Rochd",
+        nom: "Spécialité en Cardiologie",
+        fichier: null
+      }
+    ],
+    experiences: [
+      {
+        poste: "Cardiologue",
+        etablissement: "CHU Ibn Rochd",
+        ville: "Casablanca",
+        debut: "2013",
+        fin: "2018",
+        description: "Prise en charge des patients cardiaques en urgence et consultation. Réalisation d'échocardiographies et cathétérismes cardiaques.",
+        specialites: ["Cardiologie", "Urgences cardiaques"]
+      },
+      {
+        poste: "Cardiologue Senior",
+        etablissement: "Clinique Al Amal",
+        ville: "Casablanca", 
+        debut: "2018",
+        fin: "Présent",
+        description: "Responsable du service de cardiologie. Supervision d'équipe médicale et formation des internes.",
+        specialites: ["Cardiologie interventionnelle", "Échocardiographie"]
+      }
+    ],
+    // Organization profile fields
+    org_presentation: "Clinique moderne spécialisée dans les soins cardiovasculaires avec équipements de pointe et équipe médicale expérimentée.",
+    services_description: "Consultations cardiologiques, échocardiographies, tests d'effort, holter ECG, cathétérismes cardiaques, chirurgie cardiaque.",
+    additional_info: "Parking gratuit disponible. Accès handicapés. Prise en charge CNOPS et CNSS.",
+    // New profile fields
+    moyens_paiement: ["Espèces", "Cartes bancaires", "Chèques"],
+    moyens_transport: ["Métro", "Bus", "Parking public", "Station de taxi"],
+    informations_pratiques: "2ème étage, ascenseur disponible. Entrée principale, code d'accès 1234. Salle d'attente climatisée.",
+    jours_disponibles: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
+    contact_urgence: "0661234567",
+    rdv_patients_suivis_uniquement: false,
+    numero_carte_professionnelle: "MD123456789"
   });
 
   // Validation states - only shown after form submission attempt
   const [formErrors, setFormErrors] = useState({});
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  
+  // Development mode - always true for testing (change to process.env.NODE_ENV === 'development' for production)
+  const isDevelopment = true;
 
   const bloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
@@ -166,6 +228,54 @@ function Auth() {
     ],
     orthophoniste: ["Orthophonie", "Autres"],
     psychologue: ["Psychologie clinique", "Psychologie du travail", "Autres"],
+  };
+
+  const serviceOptions = {
+    clinique: [
+      "Consultations médicales",
+      "Chirurgie ambulatoire",
+      "Imagerie médicale",
+      "Analyses biologiques",
+      "Urgences",
+      "Hospitalisation",
+      "Autres",
+    ],
+    pharmacie: [
+      "Médicaments sur ordonnance",
+      "Médicaments sans ordonnance",
+      "Parapharmacie",
+      "Conseil pharmaceutique",
+      "Préparations magistrales",
+      "Matériel médical",
+      "Autres",
+    ],
+    parapharmacie: [
+      "Produits de beauté",
+      "Compléments alimentaires",
+      "Produits d'hygiène",
+      "Matériel médical",
+      "Produits bébé",
+      "Cosmétiques",
+      "Autres",
+    ],
+    labo_analyse: [
+      "Analyses sanguines",
+      "Analyses urinaires",
+      "Microbiologie",
+      "Biochimie",
+      "Hématologie",
+      "Immunologie",
+      "Autres",
+    ],
+    centre_radiologie: [
+      "Radiographie",
+      "Échographie",
+      "Scanner (CT)",
+      "IRM",
+      "Mammographie",
+      "Doppler",
+      "Autres",
+    ],
   };
 
   const timeSlots = [
@@ -272,6 +382,9 @@ function Auth() {
       if (!registerForm.specialty || registerForm.specialty.length === 0) {
         errors.specialty = "Veuillez sélectionner au moins une spécialité";
       }
+      if (!registerForm.carte_professionnelle) {
+        errors.carte_professionnelle = "La carte professionnelle est obligatoire";
+      }
       if (
         registerForm.specialty?.includes("Autres") &&
         !registerForm.other_specialty
@@ -283,16 +396,12 @@ function Auth() {
       if (!registerForm.adresse) errors.adresse = "L'adresse est requise";
       if (!registerForm.ville) errors.ville = "La ville est requise";
       if (!registerForm.horaire_start || !registerForm.horaire_end)
-        errors.horaires = "Les horaires sont requis";
+        errors.horaire_start = "Les horaires sont requis";
     } else if (selectedCategory === "organisation") {
       if (!registerForm.nom_etablissement)
         errors.nom_etablissement = "Le nom de l'établissement est requis";
-      if (!registerForm.gerant_name)
-        errors.gerant_name = "Le nom du gérant est requis";
-      if (!registerForm.nbr_personnel)
-        errors.nbr_personnel = "Le nombre de personnel est requis";
-      if (!registerForm.localisation)
-        errors.localisation = "La localisation est requise";
+      if (!registerForm.responsable_name)
+        errors.responsable_name = "Le nom du responsable est requis";
       if (!registerForm.adresse) errors.adresse = "L'adresse est requise";
       if (!registerForm.ville) errors.ville = "La ville est requise";
 
@@ -328,8 +437,8 @@ function Auth() {
     setRegisterForm((prev) => {
       const newState = { ...prev, [name]: value };
 
-      // Auto-update name when gerant_name changes for organisations
-      if (name === "gerant_name" && selectedCategory === "organisation") {
+      // Auto-update name when responsable_name changes for organisations
+      if (name === "responsable_name" && selectedCategory === "organisation") {
         newState.name = value;
       }
 
@@ -357,10 +466,13 @@ function Auth() {
 
   const handleMultipleSelect = (name, value) => {
     setRegisterForm((prev) => {
+      // Initialize as empty array if field doesn't exist or is not an array
+      const currentValues = Array.isArray(prev[name]) ? prev[name] : [];
+      
       // If "Aucune" is selected
       if (value === "Aucune") {
         // If it's already selected, clear it
-        if (prev[name].includes("Aucune") && prev[name].length === 1) {
+        if (currentValues.includes("Aucune") && currentValues.length === 1) {
           return { ...prev, [name]: [] };
         }
         // Otherwise, select ONLY "Aucune" and clear all others
@@ -368,7 +480,7 @@ function Auth() {
       }
 
       // If any other option is selected
-      const newValues = [...prev[name]].filter((v) => v !== "Aucune"); // Remove "Aucune"
+      const newValues = [...currentValues].filter((v) => v !== "Aucune"); // Remove "Aucune"
 
       // Toggle the selected value
       const index = newValues.indexOf(value);
@@ -388,58 +500,10 @@ function Auth() {
   };
 
   const handleTimeSlotToggle = (slot) => {
-    const currentSlots = registerForm.horaires || [];
-    let newSlots;
-
-    if (currentSlots.includes(slot)) {
-      newSlots = currentSlots.filter((s) => s !== slot);
-    } else {
-      newSlots = [...currentSlots, slot];
-    }
-
-    setRegisterForm((prev) => ({ ...prev, horaires: newSlots }));
-
-    // Clear error if exists
-    if (attemptedSubmit && formErrors.horaires) {
-      const updatedErrors = { ...formErrors };
-      delete updatedErrors.horaires;
-      setFormErrors(updatedErrors);
-    }
+    // This function is no longer needed since we use horaire_start/horaire_end directly
+    // Keeping for backward compatibility but not used
   };
 
-  const handleFileUpload = (e) => {
-    const files = Array.from(e.target.files);
-    const validFiles = files.filter(
-      (file) =>
-        file.type === "image/jpeg" ||
-        file.type === "image/jpg" ||
-        file.type === "application/pdf"
-    );
-
-    if (registerForm.diplomas.length + validFiles.length > 5) {
-      toast.warning("Vous ne pouvez pas ajouter plus de 5 fichiers", {
-        icon: <BsExclamationCircleFill className="text-yellow-500" />,
-      });
-      return;
-    }
-
-    setRegisterForm((prev) => ({
-      ...prev,
-      diplomas: [...prev.diplomas, ...validFiles],
-    }));
-
-    // Clear error if exists
-    if (attemptedSubmit && formErrors.diplomas) {
-      const updatedErrors = { ...formErrors };
-      delete updatedErrors.diplomas;
-      setFormErrors(updatedErrors);
-    }
-  };
-
-  const removeFile = (index) => {
-    const newFiles = registerForm.diplomas.filter((_, i) => i !== index);
-    setRegisterForm((prev) => ({ ...prev, diplomas: newFiles }));
-  };
 
   const handleEmailPasswordSubmit = async (e, isLogin) => {
     e.preventDefault();
@@ -612,17 +676,36 @@ function Auth() {
 
     setLoading(true);
 
+    // Display loading toast with auto-dismiss after 10 seconds
+    const loadingToastId = toast.loading(
+      "Création de votre compte en cours...",
+      {
+        autoClose: 10000, // 10 seconds
+      }
+    );
+
+    // Auto-dismiss loading toast after 10 seconds as backup
+    let timeoutId = setTimeout(() => {
+      toast.dismiss(loadingToastId);
+      if (loading) {
+        setLoading(false);
+        toast.error("La requête a pris trop de temps. Veuillez réessayer.", {
+          icon: <BsExclamationCircleFill className="text-red-500" />,
+        });
+      }
+    }, 10000);
+
     try {
       const formData = new FormData();
 
       // Add common fields
-      // For clinics, set name to be the same as gerant_name if not provided
+      // For clinics, set name to be the same as responsable_name if not provided
       if (
         selectedRole.name === "clinique" &&
         !registerForm.name &&
-        registerForm.gerant_name
+        registerForm.responsable_name
       ) {
-        formData.append("name", registerForm.gerant_name);
+        formData.append("name", registerForm.responsable_name);
       } else {
         formData.append("name", registerForm.name);
       }
@@ -673,15 +756,14 @@ function Auth() {
         );
         formData.append("horaire_start", registerForm.horaire_start || "");
         formData.append("horaire_end", registerForm.horaire_end || "");
+        
+        // Organization profile fields for healthcare professionals
+        formData.append("org_presentation", registerForm.org_presentation || "");
+        formData.append("services_description", registerForm.services_description || "");
+        formData.append("additional_info", registerForm.additional_info || "");
         formData.append("adresse", registerForm.adresse || "");
         formData.append("ville", registerForm.ville || "");
 
-        // Add diplomas - each file needs to be appended separately
-        if (registerForm.diplomas && registerForm.diplomas.length > 0) {
-          registerForm.diplomas.forEach((file, index) => {
-            formData.append(`diplomas[${index}]`, file);
-          });
-        }
       } else if (
         [
           "clinique",
@@ -693,9 +775,7 @@ function Auth() {
       ) {
         // Organization specific fields
         formData.append("nom_etablissement", registerForm.nom_etablissement);
-        formData.append("gerant_name", registerForm.gerant_name);
-        formData.append("nbr_personnel", registerForm.nbr_personnel);
-        formData.append("localisation", registerForm.localisation);
+        formData.append("responsable_name", registerForm.responsable_name);
         formData.append("adresse", registerForm.adresse || ""); // Make sure adresse is always included
         formData.append("ville", registerForm.ville || "");
 
@@ -710,30 +790,99 @@ function Auth() {
 
         formData.append("services", JSON.stringify(services));
 
-        // Include other_service as a separate field to ensure it's available on the backend
+        // Include other_service as a separate field
         if (registerForm.other_service) {
           formData.append("other_service", registerForm.other_service);
         }
 
-        // Add opening hours for organisations if available
-        if (registerForm.horaire_start) {
-          formData.append("horaire_start", registerForm.horaire_start);
-        }
+        // Organization profile fields
+        formData.append("org_presentation", registerForm.org_presentation || "");
+        formData.append("services_description", registerForm.services_description || "");
+        formData.append("additional_info", registerForm.additional_info || "");
+        
+        // Add horaires for organizations
+        formData.append("horaire_start", registerForm.horaire_start || "");
+        formData.append("horaire_end", registerForm.horaire_end || "");
 
-        if (registerForm.horaire_end) {
-          formData.append("horaire_end", registerForm.horaire_end);
-        }
-
-        // Add adresse for all organizations if available
-        if (registerForm.adresse) {
-          formData.append("adresse", registerForm.adresse);
-        }
       }
 
-      // Display loading toast
-      const loadingToastId = toast.loading(
-        "Création de votre compte en cours..."
-      );
+      // Add CV data for healthcare professionals
+      if (["medecin", "kine", "orthophoniste", "psychologue"].includes(selectedRole.name)) {
+        formData.append("presentation", registerForm.presentation || "");
+        
+        // Add carte professionnelle file
+        if (registerForm.carte_professionnelle) {
+          formData.append("carte_professionnelle", registerForm.carte_professionnelle);
+        }
+        
+        // Add diplomes as JSON (without files for now)
+        const diplomesData = registerForm.diplomes.map(diplome => ({
+          annee: diplome.annee,
+          universite: diplome.universite,
+          nom: diplome.nom,
+          fichier: diplome.fichier ? diplome.fichier.name : null
+        }));
+        formData.append("diplomes", JSON.stringify(diplomesData));
+        
+        // Add experiences as JSON
+        formData.append("experiences", JSON.stringify(registerForm.experiences));
+
+        // Add NEW PROFILE FIELDS for healthcare professionals
+        formData.append("numero_carte_professionnelle", registerForm.numero_carte_professionnelle || "");
+        
+        // Send arrays directly, not as JSON strings
+        if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+          registerForm.moyens_paiement.forEach((payment, index) => {
+            formData.append(`moyens_paiement[${index}]`, payment);
+          });
+        }
+        
+        if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+          registerForm.moyens_transport.forEach((transport, index) => {
+            formData.append(`moyens_transport[${index}]`, transport);
+          });
+        }
+        
+        formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+        
+        if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+          registerForm.jours_disponibles.forEach((jour, index) => {
+            formData.append(`jours_disponibles[${index}]`, jour);
+          });
+        }
+        
+        formData.append("contact_urgence", registerForm.contact_urgence || "");
+        formData.append("rdv_patients_suivis_uniquement", registerForm.rdv_patients_suivis_uniquement ? "1" : "0");
+      }
+
+      // DETAILED FRONTEND DEBUG LOGGING
+      console.log("🔵 === FRONTEND FORM SUBMISSION DEBUG ===");
+      console.log("🔵 Selected Role:", selectedRole.name);
+      console.log("🔵 Selected Category:", selectedCategory);
+      console.log("🔵 Register Form State:", registerForm);
+      
+      console.log("🔵 NEW PROFILE FIELDS FROM STATE:");
+      console.log("🔵 numero_carte_professionnelle:", registerForm.numero_carte_professionnelle);
+      console.log("🔵 moyens_paiement:", registerForm.moyens_paiement);
+      console.log("🔵 moyens_transport:", registerForm.moyens_transport);
+      console.log("🔵 informations_pratiques:", registerForm.informations_pratiques);
+      console.log("🔵 jours_disponibles:", registerForm.jours_disponibles);
+      console.log("🔵 contact_urgence:", registerForm.contact_urgence);
+      console.log("🔵 rdv_patients_suivis_uniquement:", registerForm.rdv_patients_suivis_uniquement);
+      
+      console.log("🔵 FORM DATA ENTRIES BEING SENT:");
+      for (let [key, value] of formData.entries()) {
+        console.log(`🔵 ${key}:`, value);
+      }
+      console.log("🔵 === END FRONTEND DEBUG ===");
+      
+      // Also log the response data for debugging
+      console.log("About to send request to:", `${api.defaults.baseURL}/register`);
+
+      // Add adresse for all organizations if available
+      if (registerForm.adresse) {
+        formData.append("adresse", registerForm.adresse);
+      }
 
       // Debug code to see what's being sent to the server
       console.log("Form data being sent:");
@@ -750,6 +899,9 @@ function Auth() {
       });
 
       if (response.status === 201 || response.status === 200) {
+        // Clear timeout since request completed successfully
+        clearTimeout(timeoutId);
+      
         // Update loading toast to success
         toast.update(loadingToastId, {
           render: "Inscription réussie ! Redirection...",
@@ -780,24 +932,51 @@ function Auth() {
         throw new Error(response.data.message || "Registration failed");
       }
     } catch (error) {
-      console.error("Registration error:", error);
+      // Clear timeout since request completed (with error)
+      clearTimeout(timeoutId);
+      console.error("🔴 === FRONTEND ERROR DEBUG ===");
+      console.error("🔴 Registration error:", error);
+      console.error("🔴 Error response data:", error.response?.data);
+      console.error("🔴 Error response status:", error.response?.status);
+      console.error("🔴 Error response headers:", error.response?.headers);
 
       let errorMessage = "Une erreur est survenue lors de l'inscription";
 
       if (error.response) {
-        if (error.response.data.message) {
+        console.error("🔴 Full error response:", error.response.data);
+        console.error("🔴 Response data type:", typeof error.response.data);
+        console.error("🔴 Response data keys:", Object.keys(error.response.data || {}));
+        
+        if (error.response.data.error) {
+          errorMessage = error.response.data.error;
+          console.error("🔴 Specific error:", error.response.data.error);
+          console.error("🔴 Error line:", error.response.data.line);
+          console.error("🔴 Error file:", error.response.data.file);
+        } else if (error.response.data.message) {
           errorMessage = error.response.data.message;
+          console.error("🔴 Error message:", error.response.data.message);
         } else if (error.response.data.errors) {
           // Format validation errors for better readability
           const errors = Object.values(error.response.data.errors).flat();
           errorMessage = errors.join("\n");
+          console.error("🔴 Validation errors:", error.response.data.errors);
         }
+      } else if (error.request) {
+        console.error("🔴 Network error - no response received:", error.request);
+      } else {
+        console.error("🔴 Other error:", error.message);
       }
+      console.error("🔴 === END FRONTEND ERROR DEBUG ===");
 
-      toast.error(errorMessage, {
-        icon: <BsExclamationCircleFill className="text-red-500" />,
+      // Update loading toast to error
+      toast.update(loadingToastId, {
+        render: errorMessage,
+        type: "error",
+        isLoading: false,
         autoClose: 5000,
+        icon: <BsExclamationCircleFill className="text-red-500" />,
       });
+
     } finally {
       setLoading(false);
     }
@@ -820,16 +999,16 @@ function Auth() {
     }
   }, [location.search]);
 
-  // Add this effect to automatically set name based on gerant_name for organisations
+  // Add this effect to automatically set name based on responsable_name for organisations
   useEffect(() => {
     if (
       selectedCategory === "organisation" &&
-      registerForm.gerant_name &&
+      registerForm.responsable_name &&
       !registerForm.name
     ) {
-      setRegisterForm((prev) => ({ ...prev, name: prev.gerant_name }));
+      setRegisterForm((prev) => ({ ...prev, name: prev.responsable_name }));
     }
-  }, [selectedCategory, registerForm.gerant_name]);
+  }, [selectedCategory, registerForm.responsable_name]);
 
   // Helper for single specialty selection
   const handleSingleSpecialtySelect = (option) => {
@@ -838,6 +1017,346 @@ function Auth() {
       specialty: [option],
       other_specialty: option === "Autres" ? prev.other_specialty : "",
     }));
+  };
+
+  // Test data presets for development
+  const testDataPresets = {
+    patient: {
+      name: "Ahmed Benali",
+      email: "ahmed.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0612345678",
+      age: "35",
+      gender: "homme",
+      blood_type: "A+",
+      allergies: ["Pollens", "Acariens"],
+      chronic_diseases: ["Diabète"]
+    },
+    medecin: {
+      name: "Dr. Fatima Alami",
+      email: "fatima.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0623456789",
+      specialty: ["Dermatologie"],
+      experience_years: "10",
+      horaire_start: "08:00",
+      horaire_end: "18:00",
+      adresse: "123 Avenue Mohammed V, Casablanca",
+      ville: "Casablanca",
+      presentation: "Cardiologue expérimenté avec 10 ans d'expérience dans le traitement des maladies cardiovasculaires.",
+      org_presentation: "Cabinet moderne équipé des dernières technologies.",
+      services_description: "Consultations cardiologiques, ECG, échographie cardiaque, suivi des patients cardiaques.",
+      additional_info: "Membre de la Société Marocaine de Cardiologie. Diplômé de la Faculté de Médecine de Rabat.",
+      diplomes: [
+        {
+          annee: "2010",
+          universite: "Faculté de Médecine et de Pharmacie de Rabat",
+          nom: "Doctorat en Médecine",
+          fichier: null
+        },
+        {
+          annee: "2013",
+          universite: "CHU Ibn Sina, Rabat",
+          nom: "Spécialité en Cardiologie",
+          fichier: null
+        },
+        {
+          annee: "2015",
+          universite: "Université Paris Descartes",
+          nom: "DU Échocardiographie",
+          fichier: null
+        }
+      ],
+      experiences: [
+        {
+          poste: "Cardiologue",
+          etablissement: "CHU Mohammed VI, Casablanca",
+          dateDebut: "2013-09-01",
+          dateFin: "2018-08-31",
+          description: "Prise en charge des patients en cardiologie interventionnelle et non-interventionnelle"
+        },
+        {
+          poste: "Cardiologue Senior",
+          etablissement: "Clinique Al Madina, Casablanca",
+          dateDebut: "2018-09-01",
+          dateFin: "2023-12-31",
+          description: "Responsable du service de cardiologie, supervision d'une équipe de 5 médecins"
+        },
+        {
+          poste: "Cardiologue Libéral",
+          etablissement: "Cabinet privé",
+          dateDebut: "2024-01-01",
+          dateFin: "",
+          description: "Consultations privées, échocardiographie, suivi des patients cardiaques"
+        }
+      ]
+    },
+    clinique: {
+      name: "Clinique Al Amal",
+      email: "contact.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0634567890",
+      nom_etablissement: "Clinique Al Amal",
+      responsable_name: "Dr. Hassan Bennani",
+      adresse: "456 Boulevard Zerktouni, Casablanca",
+      ville: "Casablanca",
+      services: ["Chirurgie générale", "Cardiologie", "Gynécologie"],
+      horaire_start: "07:00",
+      horaire_end: "22:00",
+      org_presentation: "Clinique moderne offrant des soins de qualité avec une équipe médicale expérimentée et des équipements de pointe.",
+      services_description: "Nous proposons une gamme complète de services médicaux incluant la chirurgie générale, la cardiologie, la gynécologie, et les urgences 24h/24.",
+      additional_info: "Clinique accréditée par le Ministère de la Santé. Partenariat avec les principales compagnies d'assurance. Parking gratuit disponible."
+    },
+    pharmacie: {
+      name: "Pharmacie Centrale",
+      email: "pharmacie.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0645678901",
+      nom_etablissement: "Pharmacie Centrale",
+      responsable_name: "Dr. Aicha Tazi",
+      adresse: "789 Rue des FAR, Rabat",
+      ville: "Rabat",
+      horaire_start: "08:00",
+      horaire_end: "20:00",
+      org_presentation: "Pharmacie de quartier au service de votre santé depuis 1995.",
+      services_description: "Vente de médicaments, conseils pharmaceutiques, produits de parapharmacie, matériel médical.",
+      additional_info: "Pharmacie de garde le dimanche. Livraison à domicile disponible. Conseil personnalisé."
+    },
+    labo_analyse: {
+      name: "Laboratoire BioMed",
+      email: "labo.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0656789012",
+      nom_etablissement: "Laboratoire BioMed",
+      responsable_name: "Dr. Omar Benjelloun",
+      adresse: "321 Avenue Allal Ben Abdellah, Fès",
+      ville: "Fès",
+      services: ["Analyses sanguines", "Microbiologie", "Biochimie"],
+      horaire_start: "07:00",
+      horaire_end: "19:00",
+      org_presentation: "Laboratoire d'analyses médicales équipé des technologies les plus avancées.",
+      services_description: "Analyses biologiques complètes : hématologie, biochimie, microbiologie, immunologie, hormonologie.",
+      additional_info: "Résultats disponibles en ligne. Prélèvements à domicile. Laboratoire certifié ISO 15189."
+    },
+    kine: {
+      name: "Youssef Amrani",
+      email: "youssef.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0667890123",
+      specialty: ["Kinésithérapie du sport", "Rééducation orthopédique"],
+      experience_years: "8",
+      horaire_start: "08:00",
+      horaire_end: "19:00",
+      adresse: "15 Rue Ibn Battouta, Marrakech",
+      ville: "Marrakech",
+      presentation: "Kinésithérapeute spécialisé dans la rééducation sportive et orthopédique.",
+      org_presentation: "Cabinet de kinésithérapie moderne avec équipements de pointe.",
+      services_description: "Rééducation post-traumatique, kinésithérapie du sport, massage thérapeutique, drainage lymphatique.",
+      additional_info: "Diplômé de l'IFMK de Casablanca. Formation continue en thérapie manuelle.",
+      diplomes: [
+        {
+          annee: "2016",
+          universite: "Institut de Formation en Masso-Kinésithérapie, Casablanca",
+          nom: "Diplôme d'État de Masseur-Kinésithérapeute",
+          fichier: null
+        },
+        {
+          annee: "2018",
+          universite: "Formation Continue Maroc",
+          nom: "Certification en Kinésithérapie du Sport",
+          fichier: null
+        }
+      ],
+      experiences: [
+        {
+          poste: "Kinésithérapeute",
+          etablissement: "Centre de Rééducation Atlas, Marrakech",
+          dateDebut: "2016-07-01",
+          dateFin: "2020-12-31",
+          description: "Prise en charge de patients en rééducation orthopédique et neurologique"
+        },
+        {
+          poste: "Kinésithérapeute Libéral",
+          etablissement: "Cabinet privé",
+          dateDebut: "2021-01-01",
+          dateFin: "",
+          description: "Consultations privées, rééducation sportive, suivi d'athlètes professionnels"
+        }
+      ]
+    },
+    orthophoniste: {
+      name: "Salma Benkirane",
+      email: "salma.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0678901234",
+      specialty: ["Troubles du langage", "Dyslexie", "Bégaiement"],
+      experience_years: "6",
+      horaire_start: "09:00",
+      horaire_end: "17:00",
+      adresse: "28 Avenue Hassan II, Agadir",
+      ville: "Agadir",
+      presentation: "Orthophoniste spécialisée dans les troubles du langage chez l'enfant et l'adulte.",
+      org_presentation: "Cabinet d'orthophonie adapté aux enfants avec matériel pédagogique moderne.",
+      services_description: "Bilan orthophonique, rééducation des troubles du langage, dyslexie, bégaiement, troubles de la voix.",
+      additional_info: "Formée aux méthodes Montessori. Spécialisation en troubles dys.",
+      diplomes: [
+        {
+          annee: "2018",
+          universite: "École Supérieure de Rééducation, Rabat",
+          nom: "Certificat de Capacité d'Orthophoniste",
+          fichier: null
+        },
+        {
+          annee: "2020",
+          universite: "Formation Continue",
+          nom: "Spécialisation Troubles Dys",
+          fichier: null
+        }
+      ],
+      experiences: [
+        {
+          poste: "Orthophoniste",
+          etablissement: "Centre Médico-Pédagogique, Agadir",
+          dateDebut: "2018-09-01",
+          dateFin: "2022-06-30",
+          description: "Prise en charge d'enfants avec troubles du langage et apprentissages"
+        },
+        {
+          poste: "Orthophoniste Libérale",
+          etablissement: "Cabinet privé",
+          dateDebut: "2022-07-01",
+          dateFin: "",
+          description: "Consultations privées, bilans orthophoniques, rééducation individuelle"
+        }
+      ]
+    },
+    psychologue: {
+      name: "Karim El Fassi",
+      email: "karim.test@example.com",
+      password: "TestPass123!",
+      password_confirmation: "TestPass123!",
+      phone: "0689012345",
+      specialty: ["Psychologie clinique", "Thérapie cognitive", "Psychologie de l'enfant"],
+      experience_years: "12",
+      horaire_start: "10:00",
+      horaire_end: "20:00",
+      adresse: "42 Boulevard Mohammed V, Tanger",
+      ville: "Tanger",
+      presentation: "Psychologue clinicien spécialisé en thérapie cognitive et comportementale.",
+      org_presentation: "Cabinet de psychologie offrant un environnement bienveillant et confidentiel.",
+      services_description: "Thérapie individuelle, thérapie de couple, psychologie de l'enfant, gestion du stress et de l'anxiété.",
+      additional_info: "Membre de l'Ordre des Psychologues du Maroc. Formation en TCC et EMDR.",
+      diplomes: [
+        {
+          annee: "2012",
+          universite: "Faculté des Lettres et Sciences Humaines, Rabat",
+          nom: "Master en Psychologie Clinique",
+          fichier: null
+        },
+        {
+          annee: "2015",
+          universite: "Institut de Formation TCC, Paris",
+          nom: "Certification en Thérapie Cognitive et Comportementale",
+          fichier: null
+        },
+        {
+          annee: "2019",
+          universite: "Formation EMDR Europe",
+          nom: "Certification EMDR Niveau 1 et 2",
+          fichier: null
+        }
+      ],
+      experiences: [
+        {
+          poste: "Psychologue Clinicien",
+          etablissement: "Hôpital Psychiatrique, Salé",
+          dateDebut: "2012-10-01",
+          dateFin: "2017-08-31",
+          description: "Prise en charge de patients en psychiatrie adulte et adolescent"
+        },
+        {
+          poste: "Psychologue",
+          etablissement: "Centre Médico-Psychologique, Tanger",
+          dateDebut: "2017-09-01",
+          dateFin: "2021-12-31",
+          description: "Consultations externes, thérapies individuelles et de groupe"
+        },
+        {
+          poste: "Psychologue Libéral",
+          etablissement: "Cabinet privé",
+          dateDebut: "2022-01-01",
+          dateFin: "",
+          description: "Thérapie individuelle et de couple, supervision de stagiaires"
+        }
+      ]
+    }
+  };
+
+  // Auto-fill test data function
+  const fillTestData = () => {
+    let preset = {};
+    
+    // If we're on the initial registration step, fill basic auth data
+    if (step === "login" && tab === "register") {
+      preset = {
+        email: "test@example.com",
+        password: "TestPass123!",
+        password_confirmation: "TestPass123!",
+        phone: "0612345678"
+      };
+    } else {
+      // Profile step - fill based on category/role
+      if (selectedCategory === "particulier") {
+        preset = testDataPresets.patient;
+      } else if (selectedCategory === "professionnel_sante") {
+        if (selectedRole?.name === "medecin") {
+          preset = testDataPresets.medecin;
+        } else if (selectedRole?.name === "kine") {
+          preset = testDataPresets.kine;
+        } else if (selectedRole?.name === "orthophoniste") {
+          preset = testDataPresets.orthophoniste;
+        } else if (selectedRole?.name === "psychologue") {
+          preset = testDataPresets.psychologue;
+        } else {
+          preset = testDataPresets.medecin; // Default
+        }
+      } else if (selectedCategory === "organisation") {
+        if (selectedRole?.name === "clinique") {
+          preset = testDataPresets.clinique;
+        } else if (selectedRole?.name === "pharmacie") {
+          preset = testDataPresets.pharmacie;
+        } else if (selectedRole?.name === "labo_analyse") {
+          preset = testDataPresets.labo_analyse;
+        } else {
+          // Default organization preset
+          preset = testDataPresets.clinique;
+        }
+      }
+    }
+
+    console.log("=== FILLING TEST DATA ===");
+    console.log("Step:", step);
+    console.log("Tab:", tab);
+    console.log("Selected Category:", selectedCategory);
+    console.log("Selected Role:", selectedRole?.name);
+    console.log("Preset data:", preset);
+    console.log("=== END TEST DATA ===");
+
+    setRegisterForm(prev => ({
+      ...prev,
+      ...preset
+    }));
+
+    toast.success("Données de test remplies automatiquement!", {
+      icon: <BsCheckCircleFill className="text-green-500" />,
+    });
   };
 
   return (
@@ -1102,12 +1621,31 @@ function Auth() {
                       </p>
                     )}
                   </div>
+                  
+                  {/* Development Test Data Button for Registration */}
+                  {isDevelopment && (
+                    <div className="pt-2 animate-in slide-in-from-bottom-4 duration-500 delay-1000">
+                      <button
+                        type="button"
+                        onClick={fillTestData}
+                        className="w-full py-2 mb-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-medium rounded-xl hover:from-yellow-600 hover:to-orange-600 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-[1.01]"
+                      >
+                        <span className="flex items-center justify-center">
+                          <AiOutlineFileText className="mr-2" />
+                          🚀 Remplir données de test
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-3">
                     <label className="block text-sm font-medium text-gray-700">
                       Qu'est-ce qui vous décrit le mieux ?
                     </label>
                     <div className="space-y-2">
-                      {Object.entries(categoryInfo).map(([category, info]) => (
+                      {Object.entries(categoryInfo)
+                        .filter(([category]) => !allowedCategories || allowedCategories.includes(category))
+                        .map(([category, info]) => (
                         <button
                           key={category}
                           type="button"
@@ -1760,159 +2298,445 @@ function Auth() {
                           Sélectionnez vos heures de travail
                         </label>
                         
-                        {/* Time Range Slider */}
-                        <div className="px-4 py-6 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl">
-                          <div className="relative">
-                            {/* Hour markers */}
-                            <div className="flex justify-between text-xs text-gray-500 mb-2">
-                              <span>00:00</span>
-                              <span>04:00</span>
-                              <span>08:00</span>
-                              <span>12:00</span>
-                              <span>16:00</span>
-                              <span>20:00</span>
-                              <span>23:59</span>
-                            </div>
-                            
-                            {/* Range slider track */}
-                            <div className="relative h-3 bg-gray-200 rounded-full mb-4">
-                              <div 
-                                className="absolute h-3 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full"
-                                style={{
-                                  left: `${(parseInt(registerForm.horaire_start?.split(':')[0] || '8') / 24) * 100}%`,
-                                  width: `${((parseInt(registerForm.horaire_end?.split(':')[0] || '18') - parseInt(registerForm.horaire_start?.split(':')[0] || '8')) / 24) * 100}%`
-                                }}
-                              />
-                              
-                              {/* Start time handle */}
-                              <div 
-                                className="absolute w-6 h-6 bg-blue-600 border-3 border-white rounded-full shadow-lg cursor-grab active:cursor-grabbing transform -translate-y-1.5 hover:scale-110 transition-transform"
-                                style={{
-                                  left: `calc(${(parseInt(registerForm.horaire_start?.split(':')[0] || '8') / 24) * 100}% - 12px)`
-                                }}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  const trackElement = e.currentTarget.parentElement;
-                                  const handleMouseMove = (moveEvent) => {
-                                    const rect = trackElement.getBoundingClientRect();
-                                    const x = moveEvent.clientX - rect.left;
-                                    const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
-                                    const hour = Math.round((percentage / 100) * 24);
-                                    const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                    setRegisterForm((prev) => ({
-                                      ...prev,
-                                      horaire_start: timeString,
-                                      horaire_end: parseInt(prev.horaire_end?.split(':')[0] || '18') <= hour 
-                                        ? `${Math.min(23, hour + 1).toString().padStart(2, '0')}:00` 
-                                        : prev.horaire_end
-                                    }));
-                                  };
-                                  const handleMouseUp = () => {
-                                    document.removeEventListener('mousemove', handleMouseMove);
-                                    document.removeEventListener('mouseup', handleMouseUp);
-                                  };
-                                  document.addEventListener('mousemove', handleMouseMove);
-                                  document.addEventListener('mouseup', handleMouseUp);
-                                }}
-                              />
-                              
-                              {/* End time handle */}
-                              <div 
-                                className="absolute w-6 h-6 bg-indigo-600 border-3 border-white rounded-full shadow-lg cursor-grab active:cursor-grabbing transform -translate-y-1.5 hover:scale-110 transition-transform"
-                                style={{
-                                  left: `calc(${(parseInt(registerForm.horaire_end?.split(':')[0] || '18') / 24) * 100}% - 12px)`
-                                }}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  const trackElement = e.currentTarget.parentElement;
-                                  const handleMouseMove = (moveEvent) => {
-                                    const rect = trackElement.getBoundingClientRect();
-                                    const x = moveEvent.clientX - rect.left;
-                                    const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
-                                    const hour = Math.round((percentage / 100) * 24);
-                                    const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                    setRegisterForm((prev) => ({
-                                      ...prev,
-                                      horaire_end: timeString,
-                                      horaire_start: parseInt(prev.horaire_start?.split(':')[0] || '8') >= hour 
-                                        ? `${Math.max(0, hour - 1).toString().padStart(2, '0')}:00` 
-                                        : prev.horaire_start
-                                    }));
-                                  };
-                                  const handleMouseUp = () => {
-                                    document.removeEventListener('mousemove', handleMouseMove);
-                                    document.removeEventListener('mouseup', handleMouseUp);
-                                  };
-                                  document.addEventListener('mousemove', handleMouseMove);
-                                  document.addEventListener('mouseup', handleMouseUp);
-                                }}
-                              />
-                            </div>
-                            
-                            {/* Hidden range inputs for fallback */}
-                            <input
-                              type="range"
-                              min="0"
-                              max="23"
-                              value={parseInt(registerForm.horaire_start?.split(':')[0] || '8')}
-                              onChange={(e) => {
-                                const hour = parseInt(e.target.value);
-                                const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                setRegisterForm((prev) => ({
-                                  ...prev,
-                                  horaire_start: timeString,
-                                  horaire_end: parseInt(prev.horaire_end?.split(':')[0] || '18') <= hour 
-                                    ? `${Math.min(23, hour + 1).toString().padStart(2, '0')}:00` 
-                                    : prev.horaire_end
-                                }));
-                              }}
-                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                            />
-                            
-                            <input
-                              type="range"
-                              min="1"
-                              max="23"
-                              value={parseInt(registerForm.horaire_end?.split(':')[0] || '18')}
-                              onChange={(e) => {
-                                const hour = parseInt(e.target.value);
-                                const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                setRegisterForm((prev) => ({
-                                  ...prev,
-                                  horaire_end: timeString,
-                                  horaire_start: parseInt(prev.horaire_start?.split(':')[0] || '8') >= hour 
-                                    ? `${Math.max(0, hour - 1).toString().padStart(2, '0')}:00` 
-                                    : prev.horaire_start
-                                }));
-                              }}
-                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                            />
+                        {/* Simple Time Inputs */}
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Heure d'ouverture
+                            </label>
+                            <select
+                              name="horaire_start"
+                              value={registerForm.horaire_start || "08:00"}
+                              onChange={handleChange}
+                              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                            >
+                              {Array.from({ length: 24 }, (_, i) => {
+                                const hour = i.toString().padStart(2, '0');
+                                return (
+                                  <option key={hour} value={`${hour}:00`}>
+                                    {hour}:00
+                                  </option>
+                                );
+                              })}
+                            </select>
                           </div>
                           
-                          {/* Selected time display */}
-                          <div className="flex items-center justify-center space-x-4 mt-4">
-                            <div className="flex items-center space-x-2 bg-white px-4 py-2 rounded-lg shadow-sm">
-                              <MdAccessTime className="text-blue-500" />
-                              <span className="font-medium text-gray-700">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Heure de fermeture
+                            </label>
+                            <select
+                              name="horaire_end"
+                              value={registerForm.horaire_end || "18:00"}
+                              onChange={handleChange}
+                              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                            >
+                              {Array.from({ length: 24 }, (_, i) => {
+                                const hour = i.toString().padStart(2, '0');
+                                return (
+                                  <option key={hour} value={`${hour}:00`}>
+                                    {hour}:00
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        </div>
+                        
+                        {/* Time preview */}
+                        <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                          <div className="flex items-center justify-center space-x-4">
+                            <div className="text-center">
+                              <p className="text-sm text-blue-600">Ouverture</p>
+                              <p className="text-lg font-bold text-blue-800">
                                 {registerForm.horaire_start || '08:00'}
-                              </span>
+                              </p>
                             </div>
-                            <div className="text-gray-400">à</div>
-                            <div className="flex items-center space-x-2 bg-white px-4 py-2 rounded-lg shadow-sm">
-                              <MdAccessTime className="text-indigo-500" />
-                              <span className="font-medium text-gray-700">
+                            <div className="text-blue-400">→</div>
+                            <div className="text-center">
+                              <p className="text-sm text-blue-600">Fermeture</p>
+                              <p className="text-lg font-bold text-blue-800">
                                 {registerForm.horaire_end || '18:00'}
-                              </span>
+                              </p>
                             </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                    {formErrors.horaires && (
+                    {formErrors.horaire_start && (
                       <p className="mt-1 text-xs text-red-600">
-                        {formErrors.horaires}
+                        {formErrors.horaire_start}
                       </p>
                     )}
+                  </div>
+
+                  {/* Numéro carte professionnelle */}
+                  <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <AiOutlineIdcard className="mr-2" />
+                      Numéro de carte professionnelle
+                    </h3>
+                    <input
+                      name="numero_carte_professionnelle"
+                      type="text"
+                      required
+                      value={registerForm.numero_carte_professionnelle || ""}
+                      onChange={handleChange}
+                      className={`w-full px-4 py-3 border ${
+                        formErrors.numero_carte_professionnelle
+                          ? "border-red-300 bg-red-50"
+                          : "border-gray-200 bg-white"
+                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all`}
+                      placeholder="Numéro de votre carte professionnelle"
+                    />
+                    {formErrors.numero_carte_professionnelle && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {formErrors.numero_carte_professionnelle}
+                      </p>
+                    )}
+                    <p className="text-xs text-gray-500 mt-1">Requis - Numéro officiel de votre carte professionnelle</p>
+                  </div>
+
+                  {/* Carte professionnelle */}
+                  <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <AiOutlineUpload className="mr-2" />
+                      Carte professionnelle (optionnel)
+                    </h3>
+                    <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-blue-400 transition-colors">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files[0];
+                          setRegisterForm(prev => ({
+                            ...prev,
+                            carte_professionnelle: file
+                          }));
+                        }}
+                        className="hidden"
+                        id="carte-professionnelle"
+                      />
+                      <label htmlFor="carte-professionnelle" className="cursor-pointer">
+                        <AiOutlineUpload className="mx-auto h-12 w-12 text-gray-400 mb-2" />
+                        <p className="text-sm text-gray-600">
+                          {registerForm.carte_professionnelle 
+                            ? registerForm.carte_professionnelle.name 
+                            : "Cliquez pour télécharger votre carte professionnelle"}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">PNG, JPG jusqu'à 10MB - Optionnel</p>
+                      </label>
+                    </div>
+                    {formErrors.carte_professionnelle && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {formErrors.carte_professionnelle}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Présentation */}
+                  <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <FaNotesMedical className="mr-2" />
+                      Présentation
+                    </h3>
+                    <textarea
+                      name="presentation"
+                      value={registerForm.presentation}
+                      onChange={(e) => setRegisterForm(prev => ({
+                        ...prev,
+                        presentation: e.target.value
+                      }))}
+                      rows={4}
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all resize-none"
+                      placeholder="Présentez-vous brièvement, votre approche médicale, vos domaines d'expertise..."
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Optionnel - Améliore votre visibilité</p>
+                  </div>
+
+                  {/* Diplômes */}
+                  <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                      <FaGraduationCap className="mr-2" />
+                      Diplômes nationaux et universitaires
+                    </h3>
+                    
+                    {registerForm.diplomes.map((diplome, index) => (
+                      <div key={index} className="mb-4 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                        <div className="flex justify-between items-start mb-3">
+                          <h4 className="font-medium text-gray-800">Diplôme {index + 1}</h4>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newDiplomes = registerForm.diplomes.filter((_, i) => i !== index);
+                              setRegisterForm(prev => ({
+                                ...prev,
+                                diplomes: newDiplomes
+                              }));
+                            }}
+                            className="text-red-500 hover:text-red-700 transition-colors"
+                          >
+                            <FaTrash className="h-4 w-4" />
+                          </button>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Année
+                            </label>
+                            <input
+                              type="number"
+                              min="1950"
+                              max={new Date().getFullYear()}
+                              value={diplome.annee || ''}
+                              onChange={(e) => {
+                                const newDiplomes = [...registerForm.diplomes];
+                                newDiplomes[index] = { ...newDiplomes[index], annee: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  diplomes: newDiplomes
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              placeholder="2020"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Université/École
+                            </label>
+                            <input
+                              type="text"
+                              value={diplome.universite || ''}
+                              onChange={(e) => {
+                                const newDiplomes = [...registerForm.diplomes];
+                                newDiplomes[index] = { ...newDiplomes[index], universite: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  diplomes: newDiplomes
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              placeholder="Université Mohammed V"
+                            />
+                          </div>
+                        </div>
+                        
+                        <div className="mb-3">
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Diplôme obtenu
+                          </label>
+                          <input
+                            type="text"
+                            value={diplome.nom || ''}
+                            onChange={(e) => {
+                              const newDiplomes = [...registerForm.diplomes];
+                              newDiplomes[index] = { ...newDiplomes[index], nom: e.target.value };
+                              setRegisterForm(prev => ({
+                                ...prev,
+                                diplomes: newDiplomes
+                              }));
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                            placeholder="Diplôme d'État de docteur en médecine"
+                          />
+                        </div>
+                        
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Document du diplôme
+                          </label>
+                          <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-purple-400 transition-colors">
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              onChange={(e) => {
+                                const file = e.target.files[0];
+                                const newDiplomes = [...registerForm.diplomes];
+                                newDiplomes[index] = { ...newDiplomes[index], fichier: file };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  diplomes: newDiplomes
+                                }));
+                              }}
+                              className="hidden"
+                              id={`diplome-file-${index}`}
+                            />
+                            <label htmlFor={`diplome-file-${index}`} className="cursor-pointer">
+                              <AiOutlineUpload className="mx-auto h-8 w-8 text-gray-400 mb-1" />
+                              <p className="text-sm text-gray-600">
+                                {diplome.fichier 
+                                  ? diplome.fichier.name 
+                                  : "Télécharger le document"}
+                              </p>
+                              <p className="text-xs text-gray-500">PDF, JPG, PNG jusqu'à 5MB</p>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegisterForm(prev => ({
+                          ...prev,
+                          diplomes: [...prev.diplomes, { annee: '', universite: '', nom: '', fichier: null }]
+                        }));
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-purple-300 rounded-lg text-purple-600 hover:border-purple-400 hover:bg-purple-50 transition-colors"
+                    >
+                      <AiOutlinePlus className="h-5 w-5" />
+                      Ajouter un diplôme
+                    </button>
+                    <p className="text-xs text-gray-500 mt-2">Optionnel - Améliore votre crédibilité</p>
+                  </div>
+
+                  {/* Expériences */}
+                  <div className="rounded-xl border border-orange-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-orange-700 mb-4 flex items-center">
+                      <FaBriefcase className="mr-2" />
+                      Expérience professionnelle
+                    </h3>
+                    
+                    {registerForm.experiences.map((experience, index) => (
+                      <div key={index} className="mb-4 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                        <div className="flex justify-between items-start mb-3">
+                          <h4 className="font-medium text-gray-800">Expérience {index + 1}</h4>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newExperiences = registerForm.experiences.filter((_, i) => i !== index);
+                              setRegisterForm(prev => ({
+                                ...prev,
+                                experiences: newExperiences
+                              }));
+                            }}
+                            className="text-red-500 hover:text-red-700 transition-colors"
+                          >
+                            <FaTrash className="h-4 w-4" />
+                          </button>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Période (ex: "Depuis 2019" ou "2017 - 2019")
+                            </label>
+                            <input
+                              type="text"
+                              value={experience.periode || ''}
+                              onChange={(e) => {
+                                const newExperiences = [...registerForm.experiences];
+                                newExperiences[index] = { ...newExperiences[index], periode: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  experiences: newExperiences
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              placeholder="Depuis 2019"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Poste
+                            </label>
+                            <input
+                              type="text"
+                              value={experience.poste || ''}
+                              onChange={(e) => {
+                                const newExperiences = [...registerForm.experiences];
+                                newExperiences[index] = { ...newExperiences[index], poste: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  experiences: newExperiences
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              placeholder="Praticien attaché"
+                            />
+                          </div>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Établissement
+                            </label>
+                            <input
+                              type="text"
+                              value={experience.etablissement || ''}
+                              onChange={(e) => {
+                                const newExperiences = [...registerForm.experiences];
+                                newExperiences[index] = { ...newExperiences[index], etablissement: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  experiences: newExperiences
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              placeholder="Hôpital Cochin APHP"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Ville
+                            </label>
+                            <input
+                              type="text"
+                              value={experience.ville || ''}
+                              onChange={(e) => {
+                                const newExperiences = [...registerForm.experiences];
+                                newExperiences[index] = { ...newExperiences[index], ville: e.target.value };
+                                setRegisterForm(prev => ({
+                                  ...prev,
+                                  experiences: newExperiences
+                                }));
+                              }}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              placeholder="Casablanca"
+                            />
+                          </div>
+                        </div>
+                        
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Spécialité/Service
+                          </label>
+                          <input
+                            type="text"
+                            value={experience.specialite || ''}
+                            onChange={(e) => {
+                              const newExperiences = [...registerForm.experiences];
+                              newExperiences[index] = { ...newExperiences[index], specialite: e.target.value };
+                              setRegisterForm(prev => ({
+                                ...prev,
+                                experiences: newExperiences
+                              }));
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                            placeholder="Pneumologie - Allergologie"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegisterForm(prev => ({
+                          ...prev,
+                          experiences: [...prev.experiences, { periode: '', poste: '', etablissement: '', ville: '', specialite: '' }]
+                        }));
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-orange-300 rounded-lg text-orange-600 hover:border-orange-400 hover:bg-orange-50 transition-colors"
+                    >
+                      <AiOutlinePlus className="h-5 w-5" />
+                      Ajouter une expérience
+                    </button>
+                    <p className="text-xs text-gray-500 mt-2">Optionnel - Améliore votre visibilité</p>
                   </div>
 
                   {/* Localisation */}
@@ -2021,44 +2845,205 @@ function Auth() {
                     )}
                   </div>
 
-                  {/* Diplômes et certificats */}
+                  {/* Additional Information for Healthcare Professionals */}
                   <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
-                    <h3 className="text-lg font-semibold text-blue-700 mb-4">
-                      Diplômes et certificats
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <AiOutlinePlus className="mr-2" />
+                      Informations complémentaires
+                    </h3>
+                    <textarea
+                      name="additional_info"
+                      value={registerForm.additional_info || ""}
+                      onChange={handleChange}
+                      rows={3}
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all resize-none"
+                      placeholder="Certifications, formations spécialisées, distinctions, informations pratiques..."
+                    />
+                    <p className="text-xs text-gray-500 mt-2">Ajoutez toute information utile pour valoriser votre profil professionnel</p>
+                  </div>
+
+                  {/* Moyens de paiement */}
+                  <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <FaCreditCard className="mr-2" />
+                      Moyens de paiement acceptés
+                    </h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {["Espèces", "Cartes bancaires", "Chèques", "Virements", "Paiement mobile"].map((payment) => {
+                        const checked = registerForm.moyens_paiement?.includes(payment);
+                        return (
+                          <label key={payment} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all duration-200 cursor-pointer group">
+                            <span className="relative flex items-center">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleMultipleSelect("moyens_paiement", payment)}
+                                className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 checked:bg-blue-600 checked:border-blue-600"
+                                style={{ appearance: "none" }}
+                              />
+                              {checked && (
+                                <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <circle cx="10" cy="10" r="10" fill="#2563eb" />
+                                    <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                  </svg>
+                                </span>
+                              )}
+                            </span>
+                            <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-blue-600 transition-colors">
+                              {payment}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Moyens de transport */}
+                  <div className="rounded-xl border border-green-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-green-700 mb-4 flex items-center">
+                      <FaBus className="mr-2" />
+                      Moyens de transport à proximité
+                    </h3>
+                    <div className="grid grid-cols-1 gap-3">
+                      {["Métro", "Bus", "Tramway", "Parking public", "Parking privé", "Station de taxi", "Vélib/Vélos en libre-service"].map((transport) => {
+                        const checked = registerForm.moyens_transport?.includes(transport);
+                        return (
+                          <label key={transport} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-green-400 hover:bg-green-50 transition-all duration-200 cursor-pointer group">
+                            <span className="relative flex items-center">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleMultipleSelect("moyens_transport", transport)}
+                                className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 checked:bg-green-600 checked:border-green-600"
+                                style={{ appearance: "none" }}
+                              />
+                              {checked && (
+                                <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <circle cx="10" cy="10" r="10" fill="#16a34a" />
+                                    <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                  </svg>
+                                </span>
+                              )}
+                            </span>
+                            <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-green-600 transition-colors">
+                              {transport}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Informations pratiques */}
+                  <div className="rounded-xl border border-orange-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-orange-700 mb-4 flex items-center">
+                      <FaInfoCircle className="mr-2" />
+                      Informations pratiques
+                    </h3>
+                    <textarea
+                      name="informations_pratiques"
+                      value={registerForm.informations_pratiques || ""}
+                      onChange={handleChange}
+                      rows={3}
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all resize-none"
+                      placeholder="Étage, accessibilité, entrée spécifique, code d'accès, instructions particulières..."
+                    />
+                    <p className="text-xs text-gray-500 mt-2">Informations utiles pour faciliter l'accès à votre cabinet</p>
+                  </div>
+
+                  {/* Jours disponibles */}
+                  <div className="rounded-xl border border-indigo-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-indigo-700 mb-4 flex items-center">
+                      <FaCalendarAlt className="mr-2" />
+                      Jours disponibles pour consultation
+                    </h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((day) => {
+                        const checked = registerForm.jours_disponibles?.includes(day);
+                        return (
+                          <label key={day} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-indigo-400 hover:bg-indigo-50 transition-all duration-200 cursor-pointer group">
+                            <span className="relative flex items-center">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleMultipleSelect("jours_disponibles", day)}
+                                className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 checked:bg-indigo-600 checked:border-indigo-600"
+                                style={{ appearance: "none" }}
+                              />
+                              {checked && (
+                                <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                    <circle cx="10" cy="10" r="10" fill="#4f46e5" />
+                                    <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                  </svg>
+                                </span>
+                              )}
+                            </span>
+                            <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-indigo-600 transition-colors">
+                              {day}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Contact d'urgence */}
+                  <div className="rounded-xl border border-red-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-red-700 mb-4 flex items-center">
+                      <FaPhoneAlt className="mr-2" />
+                      Contact d'urgence
                     </h3>
                     <input
-                      type="file"
-                      multiple
-                      accept=".jpg,.jpeg,.pdf"
-                      onChange={handleFileUpload}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                      name="contact_urgence"
+                      type="text"
+                      value={registerForm.contact_urgence || ""}
+                      onChange={handleChange}
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 transition-all"
+                      placeholder="Numéro de téléphone d'urgence ou contact alternatif..."
                     />
-
-                    {registerForm.diplomas.length > 0 && (
-                      <div className="space-y-2 mt-2">
-                        {registerForm.diplomas.map((file, index) => (
-                          <div
-                            key={index}
-                            className="flex items-center justify-between p-2 bg-gray-50 rounded-lg border border-gray-200"
-                          >
-                            <span className="text-xs text-gray-700">
-                              {file.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeFile(index)}
-                              className="text-red-500 hover:text-red-700 text-xs font-medium"
-                            >
-                              Supprimer
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <p className="text-xs text-gray-500 mt-2">
-                      Maximum 5 fichiers (JPG ou PDF)
-                    </p>
+                    <p className="text-xs text-gray-500 mt-2">Contact à joindre en cas d'urgence ou d'indisponibilité</p>
                   </div>
+
+                  {/* Rendez-vous patients suivis uniquement */}
+                  <div className="rounded-xl border border-yellow-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-yellow-700 mb-4 flex items-center">
+                      <FaUserCheck className="mr-2" />
+                      Politique de rendez-vous
+                    </h3>
+                    <label className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-yellow-400 hover:bg-yellow-50 transition-all duration-200 cursor-pointer group">
+                      <span className="relative flex items-center">
+                        <input
+                          type="checkbox"
+                          name="rdv_patients_suivis_uniquement"
+                          checked={registerForm.rdv_patients_suivis_uniquement || false}
+                          onChange={(e) => {
+                            setRegisterForm(prev => ({
+                              ...prev,
+                              rdv_patients_suivis_uniquement: e.target.checked
+                            }));
+                          }}
+                          className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 checked:bg-yellow-600 checked:border-yellow-600"
+                          style={{ appearance: "none" }}
+                        />
+                        {registerForm.rdv_patients_suivis_uniquement && (
+                          <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                              <circle cx="10" cy="10" r="10" fill="#d97706" />
+                              <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </span>
+                        )}
+                      </span>
+                      <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-yellow-600 transition-colors">
+                        Rendez-vous uniquement pour les patients déjà suivis
+                      </span>
+                    </label>
+                    <p className="text-xs text-gray-500 mt-2">Cochez si vous ne prenez que les patients que vous suivez déjà</p>
+                  </div>
+
                 </div>
               )}
 
@@ -2082,81 +3067,89 @@ function Auth() {
                       placeholder="Nom de l'établissement"
                     />
                     <label className="block text-sm font-medium text-gray-700 mb-1 mt-4">
-                      Nom du gérant
+                      Nom du responsable
                     </label>
                     <input
-                      name="gerant_name"
+                      name="responsable_name"
                       type="text"
                       required
-                      value={registerForm.gerant_name}
+                      value={registerForm.responsable_name}
                       onChange={handleChange}
                       className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
-                      placeholder="Nom du gérant"
+                      placeholder="Nom du responsable"
                     />
-                    <label className="block text-sm font-medium text-gray-700 mb-1 mt-4">
-                      Nombre de personnel
-                    </label>
-                    <input
-                      name="nbr_personnel"
-                      type="number"
-                      required
-                      value={registerForm.nbr_personnel}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
-                      placeholder="Nombre de personnel"
-                    />
-                    <label className="block text-sm font-medium text-gray-700 mb-1 mt-4 flex items-center">
-                      <MdLocationOn className="mr-2 text-purple-500" />
-                      Localisation
-                    </label>
-                    <div className="relative">
-                      <input
-                        name="localisation"
-                        type="text"
-                        required
-                        value={registerForm.localisation}
-                        onChange={handleChange}
-                        className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
-                        placeholder="Cliquez sur l'icône pour choisir votre localisation"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (navigator.geolocation) {
-                            navigator.geolocation.getCurrentPosition(
-                              (position) => {
-                                const { latitude, longitude } = position.coords;
-                                // Use reverse geocoding to get address
-                                fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`)
-                                  .then(response => response.json())
-                                  .then(data => {
-                                    if (data.display_name) {
-                                      setRegisterForm(prev => ({ ...prev, localisation: data.display_name }));
-                                      toast.success("Localisation détectée automatiquement!");
-                                    }
-                                  })
-                                  .catch(() => {
-                                    // Fallback: just set coordinates
-                                    const location = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-                                    setRegisterForm(prev => ({ ...prev, localisation: location }));
-                                    toast.success("Coordonnées GPS obtenues!");
-                                  });
-                              },
-                              (error) => {
-                                toast.error("Impossible d'obtenir votre localisation. Veuillez saisir manuellement.");
-                                console.error("Geolocation error:", error);
-                              }
-                            );
-                          } else {
-                            toast.error("La géolocalisation n'est pas supportée par votre navigateur.");
-                          }
-                        }}
-                        className="absolute right-3 top-1/2 transform -translate-y-1/2 text-purple-500 hover:text-purple-700 transition-colors p-1 rounded-full hover:bg-purple-50"
-                        title="Détecter ma position actuelle"
-                      >
-                        <MdLocationOn className="w-5 h-5" />
-                      </button>
+                    
+                    {/* Services Section for Organizations */}
+                    <div className="mt-6">
+                      <label className="block text-sm font-medium text-gray-700 mb-3">
+                        Services proposés
+                      </label>
+                      <div className="grid grid-cols-1 gap-2">
+                        {serviceOptions[selectedRole.name]?.map((service) => {
+                          const checked = registerForm.services?.includes(service);
+                          const isAutres = registerForm.services?.includes("Autres");
+                          const isDisabled = isAutres && service !== "Autres";
+                          return (
+                            <label
+                              key={service}
+                              className={`flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-purple-400 hover:bg-purple-50 transition-all duration-200 cursor-pointer group ${
+                                isDisabled ? "opacity-50 pointer-events-none" : ""
+                              }`}
+                            >
+                              <span className="relative flex items-center">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={isDisabled}
+                                  onChange={() => handleMultipleSelect("services", service)}
+                                  className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 checked:bg-purple-600 checked:border-purple-600"
+                                  style={{ appearance: "none" }}
+                                />
+                                {checked && (
+                                  <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                      <circle cx="10" cy="10" r="10" fill="#7c3aed" />
+                                      <path
+                                        d="M6 10.5L9 13.5L14 8.5"
+                                        stroke="white"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                      />
+                                    </svg>
+                                  </span>
+                                )}
+                              </span>
+                              <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-purple-600 transition-colors">
+                                {service}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      
+                      {/* Custom service input */}
+                      {registerForm.services?.includes("Autres") && (
+                        <div className="mt-3">
+                          <input
+                            type="text"
+                            name="other_service"
+                            value={registerForm.other_service || ""}
+                            onChange={handleChange}
+                            placeholder="Précisez le service..."
+                            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                          />
+                        </div>
+                      )}
+                      
+                      {formErrors.services && (
+                        <p className="mt-1 text-sm text-red-600 flex items-center">
+                          <BsExclamationCircleFill className="mr-1" />
+                          {formErrors.services}
+                        </p>
+                      )}
                     </div>
+
                     <label className="block text-sm font-medium text-gray-700 mb-1 mt-4 flex items-center">
                       <MdLocationOn className="mr-2 text-purple-500" />
                       Adresse
@@ -2254,6 +3247,236 @@ function Auth() {
                         {formErrors.ville}
                       </p>
                     )}
+
+                    {/* Organization Profile Section */}
+                    <div className="mt-6 space-y-6">
+                      {/* Presentation */}
+                      <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                          <AiOutlineFileText className="mr-2" />
+                          Présentation de l'établissement
+                        </h3>
+                        <textarea
+                          name="org_presentation"
+                          value={registerForm.org_presentation || ""}
+                          onChange={handleChange}
+                          rows={4}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all resize-none"
+                          placeholder="Présentez votre établissement, votre histoire, vos valeurs, votre équipe..."
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Décrivez votre établissement pour rassurer et attirer les patients</p>
+                      </div>
+
+                      {/* Services Description */}
+                      <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                          <MdMedicalServices className="mr-2" />
+                          Description détaillée des services
+                        </h3>
+                        <textarea
+                          name="services_description"
+                          value={registerForm.services_description || ""}
+                          onChange={handleChange}
+                          rows={5}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all resize-none"
+                          placeholder="Décrivez en détail vos services, procédures, équipements, spécialités..."
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Expliquez vos services pour informer les patients sur ce que vous proposez</p>
+                      </div>
+
+                      {/* Additional Information */}
+                      <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                          <AiOutlinePlus className="mr-2" />
+                          Informations complémentaires
+                        </h3>
+                        <textarea
+                          name="additional_info"
+                          value={registerForm.additional_info || ""}
+                          onChange={handleChange}
+                          rows={3}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all resize-none"
+                          placeholder="Certifications, partenariats, prix, distinctions, informations pratiques..."
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Ajoutez toute information utile pour valoriser votre établissement</p>
+                      </div>
+
+                      {/* Moyens de paiement */}
+                      <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                          <FaCreditCard className="mr-2" />
+                          Moyens de paiement acceptés
+                        </h3>
+                        <div className="grid grid-cols-2 gap-3">
+                          {["Espèces", "Cartes bancaires", "Chèques", "Virements", "Paiement mobile"].map((payment) => {
+                            const checked = registerForm.moyens_paiement?.includes(payment);
+                            return (
+                              <label key={payment} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all duration-200 cursor-pointer group">
+                                <span className="relative flex items-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => handleMultipleSelect("moyens_paiement", payment)}
+                                    className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 checked:bg-blue-600 checked:border-blue-600"
+                                    style={{ appearance: "none" }}
+                                  />
+                                  {checked && (
+                                    <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                        <circle cx="10" cy="10" r="10" fill="#2563eb" />
+                                        <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                      </svg>
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-blue-600 transition-colors">
+                                  {payment}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Moyens de transport */}
+                      <div className="rounded-xl border border-green-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-green-700 mb-4 flex items-center">
+                          <FaBus className="mr-2" />
+                          Moyens de transport à proximité
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3">
+                          {["Métro", "Bus", "Tramway", "Parking public", "Parking privé", "Station de taxi", "Vélib/Vélos en libre-service"].map((transport) => {
+                            const checked = registerForm.moyens_transport?.includes(transport);
+                            return (
+                              <label key={transport} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-green-400 hover:bg-green-50 transition-all duration-200 cursor-pointer group">
+                                <span className="relative flex items-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => handleMultipleSelect("moyens_transport", transport)}
+                                    className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 checked:bg-green-600 checked:border-green-600"
+                                    style={{ appearance: "none" }}
+                                  />
+                                  {checked && (
+                                    <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                        <circle cx="10" cy="10" r="10" fill="#16a34a" />
+                                        <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                      </svg>
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-green-600 transition-colors">
+                                  {transport}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Informations pratiques */}
+                      <div className="rounded-xl border border-orange-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-orange-700 mb-4 flex items-center">
+                          <FaInfoCircle className="mr-2" />
+                          Informations pratiques
+                        </h3>
+                        <textarea
+                          name="informations_pratiques"
+                          value={registerForm.informations_pratiques || ""}
+                          onChange={handleChange}
+                          rows={3}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all resize-none"
+                          placeholder="Étage, accessibilité, entrée spécifique, code d'accès, instructions particulières..."
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Informations utiles pour faciliter l'accès à votre cabinet</p>
+                      </div>
+
+                      {/* Jours disponibles */}
+                      <div className="rounded-xl border border-indigo-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-indigo-700 mb-4 flex items-center">
+                          <FaCalendarAlt className="mr-2" />
+                          Jours de consultation
+                        </h3>
+                        <div className="grid grid-cols-2 gap-3">
+                          {["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((jour) => {
+                            const checked = registerForm.jours_disponibles?.includes(jour);
+                            return (
+                              <label key={jour} className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-indigo-400 hover:bg-indigo-50 transition-all duration-200 cursor-pointer group">
+                                <span className="relative flex items-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => handleMultipleSelect("jours_disponibles", jour)}
+                                    className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 checked:bg-indigo-600 checked:border-indigo-600"
+                                    style={{ appearance: "none" }}
+                                  />
+                                  {checked && (
+                                    <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                        <circle cx="10" cy="10" r="10" fill="#4f46e5" />
+                                        <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                      </svg>
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-indigo-600 transition-colors">
+                                  {jour}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Contact d'urgence */}
+                      <div className="rounded-xl border border-red-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-red-700 mb-4 flex items-center">
+                          <FaPhoneAlt className="mr-2" />
+                          Contact d'urgence
+                        </h3>
+                        <input
+                          name="contact_urgence"
+                          type="text"
+                          value={registerForm.contact_urgence || ""}
+                          onChange={handleChange}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 transition-all"
+                          placeholder="Numéro ou instructions en cas d'urgence (ex: 15 - Samu, SOS Médecins...)"
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Informations de contact en cas d'urgence médicale</p>
+                      </div>
+
+                      {/* RDV patients suivis uniquement */}
+                      <div className="rounded-xl border border-yellow-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-yellow-700 mb-4 flex items-center">
+                          <FaUserCheck className="mr-2" />
+                          Politique de rendez-vous
+                        </h3>
+                        <label className="flex items-center p-3 bg-white border border-gray-200 rounded-lg hover:border-yellow-400 hover:bg-yellow-50 transition-all duration-200 cursor-pointer group">
+                          <span className="relative flex items-center">
+                            <input
+                              type="checkbox"
+                              name="rdv_patients_suivis_uniquement"
+                              checked={registerForm.rdv_patients_suivis_uniquement || false}
+                              onChange={(e) => setRegisterForm(prev => ({ ...prev, rdv_patients_suivis_uniquement: e.target.checked }))}
+                              className="w-5 h-5 rounded-lg border border-gray-300 bg-gray-100 transition-all duration-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 checked:bg-yellow-600 checked:border-yellow-600"
+                              style={{ appearance: "none" }}
+                            />
+                            {registerForm.rdv_patients_suivis_uniquement && (
+                              <span className="pointer-events-none absolute left-0 top-0 w-5 h-5 flex items-center justify-center">
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                  <circle cx="10" cy="10" r="10" fill="#d97706" />
+                                  <path d="M6 10.5L9 13.5L14 8.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                              </span>
+                            )}
+                          </span>
+                          <span className="ml-3 text-sm font-medium text-gray-700 group-hover:text-yellow-600 transition-colors">
+                            Réserver la prise de rendez-vous en ligne aux patients déjà suivis
+                          </span>
+                        </label>
+                      </div>
+                    </div>
 
                     {/* Horaires de travail - Range Slider */}
                     <div className="mt-4">
@@ -2409,6 +3632,22 @@ function Auth() {
                       </div>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* Development Test Data Button */}
+              {isDevelopment && (step === "profile" || (step === "login" && tab === "register")) && (
+                <div className="pt-2 animate-in slide-in-from-bottom-4 duration-500 delay-1000">
+                  <button
+                    type="button"
+                    onClick={fillTestData}
+                    className="w-full py-2 mb-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-medium rounded-xl hover:from-yellow-600 hover:to-orange-600 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-[1.01]"
+                  >
+                    <span className="flex items-center justify-center">
+                      <AiOutlineFileText className="mr-2" />
+                      🚀 Remplir données de test
+                    </span>
+                  </button>
                 </div>
               )}
 
