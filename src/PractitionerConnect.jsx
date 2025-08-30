@@ -30,7 +30,7 @@ const PractitionerConnect = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{backgroundColor: '#e3ecf5'}}>
       {/* Doctolib-style Header */}
       <header className="border-b border-gray-200 bg-white sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -97,7 +97,7 @@ const PractitionerConnect = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="bg-gradient-to-br from-blue-50 to-indigo-100 py-20">
+      <section className="bg-gradient-to-br from-blue-50 to-indigo-100" style={{height: '580px', display: 'flex', alignItems: 'center'}}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
             <h1 className="text-4xl md:text-6xl font-bold text-gray-900 mb-6">
@@ -107,20 +107,17 @@ const PractitionerConnect = () => {
               La plateforme qui connecte les patients à votre cabinet. Augmentez votre visibilité 
               et recevez des rendez-vous 24h/24, 7j/7.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <div className="flex justify-center">
               <Link to="/professional-auth" className="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-lg transition-colors text-center">
                 Rejoindre la plateforme
               </Link>
-              <button className="px-8 py-4 border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold rounded-lg text-lg transition-colors">
-                Comment ça marche ?
-              </button>
             </div>
           </div>
         </div>
       </section>
 
       {/* Statistics Section */}
-      <section className="py-16 bg-white">
+      <section className="py-16 bg-white" style={{marginTop: '8rem'}}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
@@ -352,7 +349,7 @@ const PractitionerConnect = () => {
                 "Réservations 24h/24",
                 "Rappels email automatiques",
                 "Interface simple",
-                "Tarifs réduits"
+                "Gestion des horaires"
               ].map((feature, index) => (
                 <div key={index} className="flex items-center space-x-3">
                   <div className="bg-green-500 rounded-full p-1">
@@ -365,7 +362,7 @@ const PractitionerConnect = () => {
 
             <div className="text-center">
               <Link
-                to="/auth?register=doctor"
+                to="/professional-auth?register=doctor"
                 className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-lg font-semibold text-lg transition-colors inline-flex items-center"
               >
                 Je m'abonne
@@ -428,37 +425,11 @@ const PractitionerConnect = () => {
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-20 bg-blue-600">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">
-            Prêt à rejoindre Vi-santé ?
-          </h2>
-          <p className="text-xl text-blue-100 mb-8">
-            Rejoignez des milliers de professionnels qui font confiance à Vi-santé pour développer leur pratique.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
-              to="/auth?register=doctor"
-              className="bg-white text-blue-600 hover:bg-gray-100 px-8 py-4 rounded-lg font-semibold text-lg transition-colors inline-flex items-center justify-center"
-            >
-              Commencer gratuitement
-              <FaArrowRight className="ml-2 h-5 w-5" />
-            </Link>
-            <a
-              href="#contact"
-              className="border-2 border-white text-white hover:bg-white hover:text-blue-600 px-8 py-4 rounded-lg font-semibold text-lg transition-colors"
-            >
-              Nous contacter
-            </a>
-          </div>
-        </div>
-      </section>
 
       {/* Footer */}
       <footer className="bg-gray-900 text-white py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <img src="/visante.png" alt="Vi-santé logo" className="h-8 w-auto" />
@@ -469,14 +440,6 @@ const PractitionerConnect = () => {
               </p>
             </div>
             
-            <div>
-              <h3 className="font-semibold mb-4">Produits</h3>
-              <ul className="space-y-2 text-gray-400">
-                <li><a href="#" className="hover:text-white transition-colors">Vi-santé Connect+</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Vi-santé Clinics</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Téléconsultation</a></li>
-              </ul>
-            </div>
             
             <div>
               <h3 className="font-semibold mb-4">Support</h3>

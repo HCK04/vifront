@@ -36,7 +36,8 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
         target_user_id: doctor.id,
         target_role: 'doctor',
         date_time: `${appointmentData.date} ${appointmentData.time}`,
-        reason: appointmentData.reason
+        reason: appointmentData.reason,
+        status: 'confirmed'
       });
 
       if (response.data.success) {

@@ -32,13 +32,6 @@ const AppointmentDetails = () => {
   const fetchAppointmentDetails = async () => {
     try {
       const response = await api.get(`/appointments/${id}`);
-      console.log('=== PATIENT APPOINTMENT API RESPONSE DEBUG ===');
-      console.log('Response Data:', response.data);
-      console.log('Price from API:', response.data?.price);
-      console.log('Annonce Object:', response.data?.annonce);
-      console.log('Annonce Price:', response.data?.annonce?.price);
-      console.log('Discount Percentage:', response.data?.annonce?.pourcentage_reduction);
-      console.log('=== END DEBUG ===');
       setAppointment(response.data);
       generateQRCode(response.data);
     } catch (error) {
@@ -88,13 +81,14 @@ const AppointmentDetails = () => {
 
   const getStatusBadge = (status) => {
     const statusConfig = {
-      scheduled: { color: 'bg-green-100 text-green-700', text: 'Réservé' },
+      scheduled: { color: 'bg-green-100 text-green-700', text: 'Confirmé' },
       canceled: { color: 'bg-red-100 text-red-700', text: 'Annulé' },
+      cancelled: { color: 'bg-red-100 text-red-700', text: 'Annulé' },
       completed: { color: 'bg-blue-100 text-blue-700', text: 'Terminé' },
-      pending: { color: 'bg-yellow-100 text-yellow-700', text: 'En attente' }
+      pending: { color: 'bg-green-100 text-green-700', text: 'Confirmé' }
     };
     
-    const config = statusConfig[status] || statusConfig.pending;
+    const config = statusConfig[status] || { color: 'bg-green-100 text-green-700', text: 'Confirmé' };
     return (
       <span className={`px-3 py-1 rounded-full text-sm font-medium ${config.color}`}>
         {config.text}
@@ -185,12 +179,13 @@ const AppointmentDetails = () => {
 
   const getStatusText = (status) => {
     const statusMap = {
-      scheduled: 'Réservé',
+      scheduled: 'Confirmé',
       canceled: 'Annulé',
+      cancelled: 'Annulé',
       completed: 'Terminé',
-      pending: 'En attente'
+      pending: 'Confirmé'
     };
-    return statusMap[status] || 'En attente';
+    return statusMap[status] || 'Confirmé';
   };
 
   if (loading) {
@@ -316,47 +311,6 @@ const AppointmentDetails = () => {
                 </div>
               </div>
 
-              {/* Price Information */}
-              <div className="flex items-start gap-3">
-                <div className="w-5 h-5 rounded-full bg-green-600 mt-1"></div>
-                <div className="w-full">
-                  <p className="font-medium text-gray-800">Tarification</p>
-                  <div className="mt-2 space-y-2">
-                    {appointment.price || appointment.annonce?.price ? (
-                      appointment.annonce?.pourcentage_reduction > 0 ? (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-gray-600">Prix original:</span>
-                            <span className="text-gray-500 line-through">{appointment.price || appointment.annonce?.price} MAD</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-green-600">Réduction ({appointment.annonce.pourcentage_reduction}%):</span>
-                            <span className="text-green-600">
-                              -{((appointment.price || appointment.annonce?.price) * appointment.annonce.pourcentage_reduction / 100).toFixed(2)} MAD
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between font-semibold border-t pt-2">
-                            <span className="text-gray-800">Prix final:</span>
-                            <span className="text-green-600 text-lg">
-                              {((appointment.price || appointment.annonce?.price) * (1 - appointment.annonce.pourcentage_reduction / 100)).toFixed(2)} MAD
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-800">Prix:</span>
-                          <span className="text-blue-600 text-lg font-semibold">{appointment.price || appointment.annonce?.price} MAD</span>
-                        </div>
-                      )
-                    ) : (
-                      <div className="flex items-center justify-between">
-                        <span className="text-gray-600">Prix:</span>
-                        <span className="text-gray-500 italic">Non spécifié</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
             </div>
           </motion.div>
 

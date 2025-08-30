@@ -30,6 +30,7 @@ import {
   FaStar,
   FaChevronDown,
   FaClock,
+  FaTachometerAlt,
 } from "react-icons/fa";
 
 // Smooth scroll helpers
@@ -42,35 +43,46 @@ const scrollToHowItWorks = () =>
 const scrollToContact = () =>
   document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
 
-// Smooth counter using NumberFlow (fetch once, +1/10s, bump baseline at +10k)
-function AnimatedPatientsCounter() {
-  const [display, setDisplay] = useState(0); // Always a number, never null
+// Animated counter component for statistics
+function AnimatedCounter({ type, incrementInterval = 10000 }) {
+  const [display, setDisplay] = useState(0);
   const [hasAnimated, setHasAnimated] = useState(false);
   const targetRef = useRef(0);
 
   useEffect(() => {
     let mounted = true;
-    api.get("/site-stats").then((res) => {
-      if (!mounted) return;
-      // Get baseline and start_time from API
-      const baseline =
-        typeof res.data.baseline === "number" && !isNaN(res.data.baseline)
-          ? res.data.baseline
-          : 0;
-      const startTime = res.data.start_time ? new Date(res.data.start_time) : new Date();
-      const now = new Date();
-      // Calculate how many users should be added since start_time
-      const secondsElapsed = Math.floor((now - startTime) / 1000);
-      const usersAdded = Math.floor(secondsElapsed / 10);
-      const initialCount = baseline + usersAdded;
-      targetRef.current = initialCount;
-      setHasAnimated(false);
-      animateCount(initialCount);
-    });
-    return () => { mounted = false; };
-  }, []);
+    
+    const fetchData = () => {
+      if (type === 'patients') {
+        // Use existing site-stats API for patients
+        api.get("/site-stats").then((res) => {
+          if (!mounted) return;
+          const baseline = typeof res.data.baseline === "number" && !isNaN(res.data.baseline) ? res.data.baseline : 0;
+          const startTime = res.data.start_time ? new Date(res.data.start_time) : new Date();
+          const now = new Date();
+          const secondsElapsed = Math.floor((now - startTime) / 1000);
+          const usersAdded = Math.floor(secondsElapsed / 10);
+          const initialCount = baseline + usersAdded;
+          targetRef.current = initialCount;
+          setHasAnimated(false);
+          animateCount(initialCount);
+        });
+      } else {
+        // Use new statistics API for doctors and pharmacies
+        api.get("/statistics").then((res) => {
+          if (!mounted || !res.data.success) return;
+          const count = res.data.data[type] || 0;
+          targetRef.current = count;
+          setHasAnimated(false);
+          animateCount(count);
+        });
+      }
+    };
 
-  // Animate from 0 only on first load
+    fetchData();
+    return () => { mounted = false; };
+  }, [type]);
+
   const animateCount = (newTarget) => {
     const duration = 1000;
     const startTime = performance.now();
@@ -90,19 +102,31 @@ function AnimatedPatientsCounter() {
     requestAnimationFrame(step);
   };
 
-  // Increment every 10 seconds smoothly
+  // Auto-increment based on interval
   useEffect(() => {
     if (!hasAnimated) return;
     const interval = setInterval(() => {
       const newTarget = targetRef.current + 1;
       targetRef.current = newTarget;
       animateCount(newTarget);
-    }, 10000);
+    }, incrementInterval);
     return () => clearInterval(interval);
-  }, [hasAnimated]);
+  }, [hasAnimated, incrementInterval]);
 
-  // Always show a number, never spinner
   return <span>{display.toLocaleString("fr-FR")}</span>;
+}
+
+// Specific counter components
+function AnimatedPatientsCounter() {
+  return <AnimatedCounter type="patients" incrementInterval={10000} />;
+}
+
+function AnimatedDoctorsCounter() {
+  return <AnimatedCounter type="doctors" incrementInterval={600000} />; // 10 minutes
+}
+
+function AnimatedPharmaciesCounter() {
+  return <AnimatedCounter type="pharmacies" incrementInterval={3600000} />; // 1 hour
 }
 
 // Updated PatientPricing switches with improved design
@@ -313,25 +337,25 @@ function PatientPricing() {
 
 function Acceuil() {
   const navigate = useNavigate();
-  const [navOpen, setNavOpen] = useState(false);
-  const [showHeader, setShowHeader] = useState(true);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const lastScrollY = useRef(window.scrollY);
-  const ticking = useRef(false);
-  
-  // Search states
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [citySearchQuery, setCitySearchQuery] = useState("");
-  const [showCityDropdown, setShowCityDropdown] = useState(false);
-  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
-  const [searchSuggestions, setSearchSuggestions] = useState([]);
-  const [userLocation, setUserLocation] = useState(null);
-  const [locationLoading, setLocationLoading] = useState(false);
   const [filteredCities, setFilteredCities] = useState([]);
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [doctors, setDoctors] = useState([]);
   const [establishments, setEstablishments] = useState([]);
-  
+  const [navOpen, setNavOpen] = useState(false);
+  const [showHeader, setShowHeader] = useState(true);
+  const [user, setUser] = useState(null);
+  const [isPatient, setIsPatient] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [userLocation, setUserLocation] = useState(null);
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const lastScrollY = useRef(0);
+  const ticking = useRef(false);
+
   // Moroccan cities
   const cities = [
     "Casablanca", "Rabat", "Fès", "Marrakech", "Agadir", "Tanger", 
@@ -403,6 +427,67 @@ function Acceuil() {
     }
   }, [citySearchQuery]);
 
+  // Check if user is logged in
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userData = localStorage.getItem('user');
+    
+    console.log('Auth check - token:', !!token);
+    console.log('Auth check - userData:', userData);
+    
+    if (token && userData) {
+      try {
+        const parsedUser = JSON.parse(userData);
+        console.log('Parsed user:', parsedUser);
+        console.log('User role fields:', {
+          role: parsedUser.role,
+          role_name: parsedUser.role_name,
+          role_id: parsedUser.role_id
+        });
+        
+        const userRole = parsedUser.role?.name || parsedUser.role_name || parsedUser.role || '';
+        console.log('Detected user role:', userRole);
+        
+        // Set user for all authenticated users
+        setUser(parsedUser);
+        
+        // Check if user is a patient
+        if (userRole === 'patient') {
+          setIsPatient(true);
+        } else if (['medecin', 'kine', 'orthophoniste', 'psychologue'].includes(userRole)) {
+          setIsPatient(false);
+        } else {
+          // Fallback: check patient_profiles table via API
+          const checkPatientStatus = async () => {
+            try {
+              const response = await api.get(`/patient-profiles/${parsedUser.id}`);
+              if (response.data) {
+                console.log('User found in patient_profiles table:', response.data);
+                setIsPatient(true);
+              } else {
+                console.log('User not found in patient_profiles table');
+                setIsPatient(false);
+              }
+            } catch (error) {
+              console.log('Error checking patient status:', error);
+              // Fallback: if user_id exists and no role fields are defined, assume patient
+              if (parsedUser.id && !parsedUser.role_id && !parsedUser.role && !parsedUser.role_name) {
+                console.log('Fallback: treating user as patient due to undefined role fields');
+                setIsPatient(true);
+              }
+            }
+          };
+          
+          checkPatientStatus();
+        }
+      } catch (error) {
+        console.log('Error parsing user data:', error);
+      }
+    } else {
+      console.log('No token or user data found');
+    }
+  }, []);
+
   // Fetch all searchable users (excluding patients) from visanteFinalNewProd database
   useEffect(() => {
     const fetchData = async () => {
@@ -414,7 +499,8 @@ function Acceuil() {
         // Fetch all users from users table excluding patients and admins
         try {
           const usersRes = await api.get("/users");
-          const allUsers = usersRes.data || [];
+          const allUsers = Array.isArray(usersRes.data?.data) ? usersRes.data.data : 
+                          Array.isArray(usersRes.data) ? usersRes.data : [];
           console.log("Raw API response status:", usersRes.status);
           console.log("Fetched all users:", allUsers.length);
           console.log("Sample users:", allUsers.slice(0, 3));
@@ -508,13 +594,14 @@ function Acceuil() {
       if (searchQuery.length > 0) {
         const query = searchQuery.toLowerCase();
         const suggestions = [];
+        // Combine all users and remove duplicates by ID
+        const allUsers = [...doctors, ...establishments];
+        const uniqueUsers = allUsers.filter((user, index, self) => 
+          user && self.findIndex(u => u && u.id === user.id) === index
+        );
         
-        console.log("Search query:", query);
-        console.log("Available doctors:", doctors.length);
-        console.log("Available establishments:", establishments.length);
-        
-        // Search users by name (excluding patients and admins)
-        const matchingMedicalStaff = doctors.filter(user => {
+        // Search all unique users by name
+        const matchingUsers = uniqueUsers.filter(user => {
           if (!user) return false;
           
           // Primary search by name fields
@@ -524,27 +611,21 @@ function Acceuil() {
           const name = (user.name && typeof user.name === 'string') ? user.name.toLowerCase() : '';
           
           // Secondary search fields
-          const specialty = (user.specialite && typeof user.specialite === 'string') ? user.specialite.toLowerCase() : '';
+          const userRoleName = user.role?.name || user.role || '';
+          const role = (userRoleName && typeof userRoleName === 'string') ? userRoleName.toLowerCase() : '';
           const city = (user.ville && typeof user.ville === 'string') ? user.ville.toLowerCase() : '';
-          const roleName = user.role?.name || user.role || '';
-          const role = (roleName && typeof roleName === 'string') ? roleName.toLowerCase() : '';
           
           const matches = firstName.includes(query) || 
                  lastName.includes(query) ||
                  fullName.includes(query) ||
                  name.includes(query) ||
-                 specialty.includes(query) || 
-                 city.includes(query) ||
-                 role.includes(query);
-          
-          if (matches) {
-            console.log("Found matching user:", user.prenom || user.name, user.nom, user.role?.name || user.role);
-          }
+                 role.includes(query) ||
+                 city.includes(query);
           
           return matches;
-        }).slice(0, 6);
+        }).slice(0, 8);
         
-        matchingMedicalStaff.forEach(user => {
+        matchingUsers.forEach(user => {
           let category = 'Professionnel';
           let icon = 'doctor';
           let title = '';
@@ -569,8 +650,20 @@ function Acceuil() {
             category = 'Infirmier';
             icon = 'nurse';
             title = '';
+          } else if (userRoleStr === 'pharmacy' || userRoleStr === 'pharmacie') {
+            category = 'Pharmacie';
+            icon = 'pharmacy';
+          } else if (userRoleStr === 'clinic' || userRoleStr === 'clinique') {
+            category = 'Clinique';
+            icon = 'clinic';
+          } else if (userRoleStr === 'hospital' || userRoleStr === 'hopital') {
+            category = 'Hôpital';
+            icon = 'hospital';
+          } else if (userRoleStr === 'laboratory' || userRoleStr === 'laboratoire') {
+            category = 'Laboratoire';
+            icon = 'lab';
           } else {
-            // Use role as category for other healthcare professionals
+            // Use role as category for other types
             const roleName = user.role?.name || user.role || 'Professionnel';
             category = typeof roleName === 'string' ? roleName.charAt(0).toUpperCase() + roleName.slice(1) : 'Professionnel';
             icon = 'doctor';
@@ -579,7 +672,7 @@ function Acceuil() {
           
           // Use actual profile data from users table
           const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-          const displayName = fullName || user.name || 'Professionnel de santé';
+          const displayName = fullName || user.name || category;
           const finalName = title ? `${title} ${displayName}` : displayName;
           
           suggestions.push({
@@ -589,98 +682,9 @@ function Acceuil() {
             category: category,
             type: icon,
             id: user.id,
-            profile: user,
-            // Additional real profile details
-            experience: user.experience || user.years_experience || '',
-            education: user.formation || user.education || user.diplome || '',
-            phone: user.telephone || user.phone || '',
-            email: user.email || '',
-            description: user.description || user.bio || user.about || ''
+            profile: user
           });
         });
-        
-        // Search establishments by name (excluding patients and admins)
-        const matchingEstablishments = establishments.filter(org => {
-          if (!org) return false;
-          
-          // Primary search by name fields
-          const firstName = (org.prenom && typeof org.prenom === 'string') ? org.prenom.toLowerCase() : '';
-          const lastName = (org.nom && typeof org.nom === 'string') ? org.nom.toLowerCase() : '';
-          const fullName = `${firstName} ${lastName}`.trim();
-          const name = (org.name && typeof org.name === 'string') ? org.name.toLowerCase() : '';
-          
-          // Secondary search fields
-          const orgRoleName = org.role?.name || org.role || '';
-          const role = (orgRoleName && typeof orgRoleName === 'string') ? orgRoleName.toLowerCase() : '';
-          const city = (org.ville && typeof org.ville === 'string') ? org.ville.toLowerCase() : '';
-          
-          const matches = firstName.includes(query) || 
-                 lastName.includes(query) ||
-                 fullName.includes(query) ||
-                 name.includes(query) ||
-                 role.includes(query) ||
-                 city.includes(query);
-          
-          if (matches) {
-            console.log("Found matching establishment user:", org.prenom || org.name, org.nom, org.role?.name || org.role);
-          }
-          
-          return matches;
-        }).slice(0, 4);
-        
-        matchingEstablishments.forEach(org => {
-          let category = 'Établissement';
-          let icon = 'establishment';
-          
-          // Determine category based on role
-          const orgRoleStr = org.role?.name || org.role || '';
-          const orgRoleLower = typeof orgRoleStr === 'string' ? orgRoleStr.toLowerCase() : '';
-          
-          if (orgRoleLower === 'pharmacy' || orgRoleLower === 'pharmacie') {
-            category = 'Pharmacie';
-            icon = 'pharmacy';
-          } else if (orgRoleLower === 'clinic' || orgRoleLower === 'clinique') {
-            category = 'Clinique';
-            icon = 'clinic';
-          } else if (orgRoleLower === 'hospital' || orgRoleLower === 'hopital') {
-            category = 'Hôpital';
-            icon = 'hospital';
-          } else if (orgRoleLower === 'laboratory' || orgRoleLower === 'laboratoire') {
-            category = 'Laboratoire';
-            icon = 'lab';
-          } else if (orgRoleLower === 'organisation' || orgRoleLower === 'establishment') {
-            category = 'Établissement';
-            icon = 'establishment';
-          } else {
-            // Use role as category for other types
-            category = (orgRoleStr && typeof orgRoleStr === 'string') ? orgRoleStr.charAt(0).toUpperCase() + orgRoleStr.slice(1) : 'Établissement';
-            icon = 'establishment';
-          }
-          
-          // Use actual profile data from users table
-          const fullName = `${org.prenom || org.first_name || ''} ${org.nom || org.last_name || ''}`.trim();
-          const displayName = fullName || org.name || category;
-          
-          suggestions.push({
-            name: displayName,
-            specialty: org.specialite || org.specialty || category,
-            location: org.ville || org.city || org.adresse || org.address || '',
-            category: category,
-            type: icon,
-            id: org.id,
-            profile: org,
-            // Additional real profile details
-            phone: org.telephone || org.phone || '',
-            email: org.email || '',
-            address: org.adresse || org.address || '',
-            description: org.description || org.bio || org.about || '',
-            services: org.services || '',
-            website: org.website || org.site_web || ''
-          });
-        });
-        
-        console.log("Total suggestions found:", suggestions.length);
-        console.log("Suggestions:", suggestions);
         
         setSearchSuggestions(suggestions);
         setShowSearchSuggestions(suggestions.length > 0);
@@ -817,20 +821,42 @@ function Acceuil() {
               </a>
             </nav>
             
-            {/* Desktop Auth Buttons */}
+            {/* Desktop Auth Buttons / User Dashboard */}
             <div className="hidden md:flex items-center space-x-3">
-              <Link
-                to="/practitioner-connect"
-                className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
-              >
-                Vous êtes un praticien ?
-              </Link>
-              <Link
-                to="/auth?sinscrire"
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors"
-              >
-                Portail Patient
-              </Link>
+              {user ? (
+                <div className="flex items-center gap-4">
+                  <button 
+                    onClick={() => navigate(isPatient ? '/patient' : '/doc')}
+                    className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
+                  >
+                    <FaTachometerAlt className="h-4 w-4" />
+                    <span className="text-sm font-medium">Dashboard</span>
+                  </button>
+                  <div className="flex items-center gap-2 text-gray-700">
+                    <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-medium text-sm">
+                      {user?.prenom?.charAt(0)?.toUpperCase()}{user?.nom?.charAt(0)?.toUpperCase()}
+                    </div>
+                    <span className="text-sm font-medium">
+                      {user?.prenom} {user?.nom}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Link
+                    to="/practitioner-connect"
+                    className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
+                  >
+                    Vous êtes un praticien ?
+                  </Link>
+                  <Link
+                    to="/patient-auth?sinscrire"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors"
+                  >
+                    Portail Patient
+                  </Link>
+                </>
+              )}
             </div>
             
             {/* Mobile Menu Button */}
@@ -901,20 +927,45 @@ function Acceuil() {
               >
                 Contact
               </a>
-              <Link
-                to="/auth"
-                className="mt-2 px-4 py-2 rounded-xl border border-blue-600 bg-white text-blue-600 font-semibold transition-all duration-200 shadow-sm hover:bg-blue-600 hover:text-white"
-                onClick={() => setNavOpen(false)}
-              >
-                Se connecter
-              </Link>
-              <Link
-                to="/auth?sinscrire"
-                className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg"
-                onClick={() => setNavOpen(false)}
-              >
-                S'inscrire
-              </Link>
+              {user ? (
+                <>
+                  <div className="flex items-center gap-3 px-3 py-2 border-t border-gray-200 mt-2">
+                    <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-medium text-sm">
+                      {user?.prenom?.charAt(0)?.toUpperCase()}{user?.nom?.charAt(0)?.toUpperCase()}
+                    </div>
+                    <span className="text-sm font-medium text-gray-700">
+                      {user?.prenom} {user?.nom}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setNavOpen(false);
+                      navigate(isPatient ? '/patient' : '/doc');
+                    }}
+                    className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg flex items-center gap-2"
+                  >
+                    <FaTachometerAlt className="h-4 w-4" />
+                    Dashboard
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/patient-auth"
+                    className="mt-2 px-4 py-2 rounded-xl border border-blue-600 bg-white text-blue-600 font-semibold transition-all duration-200 shadow-sm hover:bg-blue-600 hover:text-white"
+                    onClick={() => setNavOpen(false)}
+                  >
+                    Se connecter
+                  </Link>
+                  <Link
+                    to="/patient-auth?sinscrire"
+                    className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg"
+                    onClick={() => setNavOpen(false)}
+                  >
+                    S'inscrire
+                  </Link>
+                </>
+              )}
             </nav>
           </div>
         )}
@@ -972,8 +1023,12 @@ function Acceuil() {
                             key={index}
                             className="p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-center gap-3"
                             onClick={() => {
-                              setSearchQuery(suggestion.name);
-                              setShowSearchSuggestions(false);
+                              if (suggestion.id) {
+                                navigate(`/recherche/profil/${suggestion.id}`);
+                              } else {
+                                setSearchQuery(suggestion.name);
+                                setShowSearchSuggestions(false);
+                              }
                             }}
                           >
                             <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
@@ -1210,7 +1265,7 @@ function Acceuil() {
 
               <div className="bg-green-50 rounded-xl p-6 sm:p-8 shadow hover:shadow-lg transition">
                 <div className="text-3xl sm:text-5xl font-bold text-green-600 mb-1 sm:mb-2">
-                  +350
+                  +<AnimatedDoctorsCounter />
                 </div>
                 <div className="text-gray-700 font-semibold text-sm sm:text-base">
                   Médecins partenaires
@@ -1218,7 +1273,7 @@ function Acceuil() {
               </div>
               <div className="bg-pink-50 rounded-xl p-6 sm:p-8 shadow hover:shadow-lg transition">
                 <div className="text-3xl sm:text-5xl font-bold text-pink-600 mb-1 sm:mb-2">
-                  +90
+                  +<AnimatedPharmaciesCounter />
                 </div>
                 <div className="text-gray-700 font-semibold text-sm sm:text-base">
                   Pharmacies & parapharmacies

@@ -32,8 +32,28 @@ const DoctorDetail = () => {
     const load = async () => {
       setLoading(true);
       try {
-        const res = await api.get(`/medecins/${id}`);
-        setDoctor(res.data || null);
+        let doctorData = null;
+        
+        // Try the unified professionals endpoint first
+        try {
+          const res = await api.get(`/professionals/${id}`);
+          doctorData = res.data;
+        } catch (professionalError) {
+          // Fallback chain for different profile types
+          const endpoints = [`/medecins/${id}`, `/organisations/${id}`, `/profiles/${id}`];
+          
+          for (const endpoint of endpoints) {
+            try {
+              const res = await api.get(endpoint);
+              doctorData = res.data;
+              break;
+            } catch (error) {
+              continue;
+            }
+          }
+        }
+        
+        setDoctor(doctorData);
       } catch (e) {
         setDoctor(null);
       } finally {
@@ -102,12 +122,15 @@ const DoctorDetail = () => {
                 <FaStar className="mr-1" /> {doctor.rating || '4.5'}
               </span>
             </div>
-            <button
-              onClick={() => setBookingDialog({ isOpen: true })}
-              className="mt-4 px-6 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow hover:scale-105 transition-all"
-            >
-              Prendre RDV
-            </button>
+            {/* Hide RDV button for pharmacies and parapharmacies */}
+            {!['pharmacie', 'parapharmacie'].includes(doctor?.type || doctor?.role_name) && (
+              <button
+                onClick={() => setBookingDialog({ isOpen: true })}
+                className="mt-4 px-6 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow hover:scale-105 transition-all"
+              >
+                Prendre RDV
+              </button>
+            )}
           </div>
 
           {/* Info Grid */}

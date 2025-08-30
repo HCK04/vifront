@@ -32,7 +32,7 @@ const DoctorProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [doctor, setDoctor] = useState(null);
-  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [bookingDialog, setBookingDialog] = useState({ isOpen: false });
   const [activeSection, setActiveSection] = useState('essentiel');
@@ -43,21 +43,101 @@ const DoctorProfile = () => {
   const horairesRef = useRef(null);
 
   useEffect(() => {
-    const fetchDoctor = async () => {
+    const fetchProfile = async () => {
       setLoading(true);
+      setError(null);
+      
       try {
-        const response = await api.get(`/medecins/${id}`);
-        console.log('Doctor data:', response.data);
-        setDoctor(response.data);
-        setUser(response.data); // Set user data from the same response
+        let profileData = null;
+        
+        // Try the new professional profile endpoint first
+        try {
+          console.log(`🔍 Fetching profile from /professionals/${id}`);
+          const response = await api.get(`/professionals/${id}`);
+          profileData = response.data;
+          console.log('📊 UNIVERSAL PROFILE API RESPONSE:', JSON.stringify(profileData, null, 2));
+          console.log('📋 Profile Data Summary:');
+          console.log('  - ID:', profileData?.id);
+          console.log('  - Name:', profileData?.name);
+          console.log('  - Type/Role:', profileData?.type || profileData?.role_name);
+          console.log('  - Organization Names:', {
+            nom_clinique: profileData?.nom_clinique,
+            nom_pharmacie: profileData?.nom_pharmacie,
+            nom_labo: profileData?.nom_labo,
+            nom_centre: profileData?.nom_centre
+          });
+          console.log('  - Address:', profileData?.adresse || profileData?.location);
+          console.log('  - City:', profileData?.ville);
+          console.log('  - Services:', profileData?.services);
+          console.log('  - Description:', profileData?.description);
+          console.log('  - Presentation:', profileData?.presentation);
+          console.log('  - Rating:', profileData?.rating);
+          console.log('  - Phone:', profileData?.phone);
+          console.log('  - Email:', profileData?.email);
+          console.log('  - Images:', {
+            profile_image: profileData?.profile_image,
+            etablissement_image: profileData?.etablissement_image
+          });
+          console.log('  - Schedule:', {
+            horaire_start: profileData?.horaire_start,
+            horaire_end: profileData?.horaire_end,
+            horaires: profileData?.horaires
+          });
+          console.log('  - Payment Methods:', profileData?.moyens_paiement);
+          console.log('  - Transport:', profileData?.moyens_transport);
+        } catch (professionalError) {
+          console.log('❌ Professional profile endpoint failed:', professionalError.message);
+          
+          // Fallback to universal profile endpoint and other specific endpoints
+          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
+          
+          for (const endpoint of endpoints) {
+            try {
+              console.log(`🔄 Trying fallback endpoint: ${endpoint}`);
+              const response = await api.get(endpoint);
+              profileData = response.data;
+              console.log(`✅ SUCCESS with ${endpoint}:`, JSON.stringify(profileData, null, 2));
+              break;
+            } catch (fallbackError) {
+              console.log(`❌ ${endpoint} failed:`, fallbackError.message);
+              continue;
+            }
+          }
+        }
+
+        if (profileData) {
+          console.log('🎯 FINAL PROFILE DATA BEING SET:', JSON.stringify(profileData, null, 2));
+          setProfile(profileData);
+          setDoctor(profileData);
+          
+          // Log what will be displayed in UI
+          console.log('🖥️ UI DISPLAY DATA:');
+          console.log('  - Display Name:', profileData.nom_clinique || profileData.nom_pharmacie || profileData.nom_parapharmacie || profileData.nom_labo || profileData.nom_centre || profileData.name);
+          console.log('  - Display Role:', (() => {
+            const role = profileData.role || profileData.role_name;
+            const roleMap = {
+              'clinique': 'Clinique',
+              'pharmacie': 'Pharmacie', 
+              'parapharmacie': 'Parapharmacie',
+              'labo_analyse': 'Laboratoire d\'analyse',
+              'centre_radiologie': 'Centre de radiologie'
+            };
+            return roleMap[role] || profileData?.specialty || profileData.type || role || 'Professionnel de santé';
+          })());
+          console.log('  - Display Address:', (profileData.localisation || profileData.location || profileData?.adresse || profileData.adresse || 'Adresse non spécifiée') + (profileData.ville || profileData?.ville ? `, ${profileData.ville || profileData?.ville}` : ''));
+        } else {
+          console.log('❌ No profile data found');
+          setError('Profile not found');
+        }
       } catch (error) {
-        console.error('Error fetching doctor:', error);
-        setDoctor(null);
+        console.error('💥 Error fetching profile:', error);
+        setError('Failed to load profile');
       } finally {
         setLoading(false);
       }
     };
-    fetchDoctor();
+
+    fetchProfile();
   }, [id]);
 
   // Scroll spy effect to update active section
@@ -103,8 +183,7 @@ const DoctorProfile = () => {
     }
   };
 
-  // The API already returns the complete data structure we need
-  const profile = doctor;
+  // Use the profile data from state instead of reassigning
 
   const tabs = [
     { id: 'essentiel', label: "L'essentiel" },
@@ -235,13 +314,16 @@ const DoctorProfile = () => {
             </nav>
 
             {/* Book Appointment Button - Exact Doctolib Style */}
-            <button
-              onClick={() => setBookingDialog({ isOpen: true })}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center"
-            >
-              <FaCalendarAlt className="w-4 h-4 mr-2" />
-              Prendre RDV
-            </button>
+            {/* Hide RDV button for pharmacies and parapharmacies */}
+            {!['pharmacie', 'parapharmacie'].includes(doctor?.role_name || profile?.role_name) && (
+              <button
+                onClick={() => navigate(`/rendez-vous/${doctor?.id || profile?.id}`)}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center"
+              >
+                <FaCalendarAlt className="w-4 h-4 mr-2" />
+                Prendre RDV
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -252,10 +334,10 @@ const DoctorProfile = () => {
           <div className="flex items-start gap-8">
             {/* Profile Image - Exact Doctolib Size */}
             <div className="w-32 h-32 rounded-full overflow-hidden flex-shrink-0 bg-gray-100">
-              {profile?.profile_image ? (
+              {profile?.profile_image || doctor?.profile_image || doctor?.etablissement_image ? (
                 <img
-                  src={profile.profile_image}
-                  alt={doctor.name}
+                  src={profile?.profile_image || doctor?.profile_image || doctor?.etablissement_image}
+                  alt={doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -269,29 +351,36 @@ const DoctorProfile = () => {
             <div className="flex-1">
               <div className="mb-6">
                 <h1 className="text-4xl font-bold text-gray-900 mb-3 leading-tight">
-                  {doctor.name}
+                  {doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name}
                 </h1>
                 <p className="text-xl text-blue-600 font-semibold mb-4">
-                  {Array.isArray(profile?.specialty) ? profile.specialty[0] || doctor.role?.name || 'Professionnel de santé' : (profile?.specialty || doctor.role?.name || 'Professionnel de santé')}
+                  {(() => {
+                    const role = doctor.role || doctor.role_name;
+                    const roleMap = {
+                      'clinique': 'Clinique',
+                      'pharmacie': 'Pharmacie', 
+                      'parapharmacie': 'Parapharmacie',
+                      'labo_analyse': 'Laboratoire d\'analyse',
+                      'centre_radiologie': 'Centre de radiologie'
+                    };
+                    return roleMap[role] || profile?.specialty || doctor.type || role || 'Professionnel de santé';
+                  })()}
                 </p>
                 
                 {/* Address */}
                 <div className="flex items-center text-gray-700 mb-4">
                   <FaMapMarkerAlt className="w-5 h-5 mr-3 text-gray-500" />
                   <span className="text-lg">
-                    {profile?.adresse || 'Adresse non spécifiée'}, {profile?.ville || doctor.ville || 'Ville non spécifiée'}
+                    {doctor.localisation || doctor.location || profile?.adresse || doctor.adresse || 'Adresse non spécifiée'}{doctor.ville || profile?.ville ? `, ${doctor.ville || profile?.ville}` : ''}
                   </span>
                 </div>
-                
-                {/* Rating - Exact Doctolib Style */}
+
+                {/* Rating */}
                 <div className="flex items-center mb-6">
-                  <div className="flex items-center bg-yellow-50 border border-yellow-200 rounded-full px-4 py-2">
+                  <div className="flex items-center">
                     <FaStar className="w-5 h-5 text-yellow-500 mr-2" />
                     <span className="font-bold text-lg text-gray-900">
-                      {profile?.rating || '4.8'}
-                    </span>
-                    <span className="text-gray-600 ml-2 text-sm">
-                      (127 avis)
+                      {doctor.rating || profile?.rating || '4.8'}
                     </span>
                   </div>
                 </div>
@@ -343,22 +432,61 @@ const DoctorProfile = () => {
                   <h3 className="text-xl font-bold text-gray-900">Informations professionnelles</h3>
                 </div>
                 <div className="space-y-6">
+                  {/* Services for organizations */}
+                  {(doctor?.services || profile?.services) && (
+                    <div className="bg-white rounded-lg p-4 border-l-4 border-blue-500">
+                      <span className="text-sm font-semibold text-blue-600 uppercase tracking-wide">Services</span>
+                      <div className="mt-2">
+                        {Array.isArray(doctor.services || profile.services) ? (
+                          <ul className="list-disc list-inside space-y-1">
+                            {(doctor.services || profile.services).map((service, index) => (
+                              <li key={index} className="text-gray-900">{service}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-gray-900">{doctor.services || profile.services}</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Specialty for individual professionals */}
                   {profile?.specialty && (
                     <div className="bg-white rounded-lg p-4 border-l-4 border-blue-500">
                       <span className="text-sm font-semibold text-blue-600 uppercase tracking-wide">Spécialité</span>
                       <p className="text-gray-900 mt-2 font-medium">{Array.isArray(profile.specialty) ? profile.specialty[0] : profile.specialty}</p>
                     </div>
                   )}
-                  {profile?.experience && (
+                  
+                  {/* Experience years */}
+                  {(profile?.experience_years || doctor?.experience_years) && (
                     <div className="bg-white rounded-lg p-4 border-l-4 border-green-500">
                       <span className="text-sm font-semibold text-green-600 uppercase tracking-wide">Années d'expérience</span>
-                      <p className="text-gray-900 mt-2 font-medium">{profile.experience} ans</p>
+                      <p className="text-gray-900 mt-2 font-medium">{profile?.experience_years || doctor?.experience_years} ans</p>
                     </div>
                   )}
-                  {profile?.additional_info && (
+                  
+                  {/* Manager/Responsible person for organizations */}
+                  {(doctor?.gerant_name || doctor?.responsable_name || profile?.gerant_name || profile?.responsable_name) && (
+                    <div className="bg-white rounded-lg p-4 border-l-4 border-orange-500">
+                      <span className="text-sm font-semibold text-orange-600 uppercase tracking-wide">Responsable</span>
+                      <p className="text-gray-900 mt-2 font-medium">{doctor?.gerant_name || doctor?.responsable_name || profile?.gerant_name || profile?.responsable_name}</p>
+                    </div>
+                  )}
+                  
+                  {/* Staff count for organizations */}
+                  {(doctor?.nbr_personnel || profile?.nbr_personnel) && (
+                    <div className="bg-white rounded-lg p-4 border-l-4 border-indigo-500">
+                      <span className="text-sm font-semibold text-indigo-600 uppercase tracking-wide">Personnel</span>
+                      <p className="text-gray-900 mt-2 font-medium">{doctor?.nbr_personnel || profile?.nbr_personnel} personnes</p>
+                    </div>
+                  )}
+                  
+                  {/* Additional info */}
+                  {(profile?.additional_info || doctor?.additional_info) && (
                     <div className="bg-white rounded-lg p-4 border-l-4 border-purple-500">
                       <span className="text-sm font-semibold text-purple-600 uppercase tracking-wide">Informations complémentaires</span>
-                      <p className="text-gray-900 mt-2 leading-relaxed">{profile.additional_info}</p>
+                      <p className="text-gray-900 mt-2 leading-relaxed">{profile?.additional_info || doctor?.additional_info}</p>
                     </div>
                   )}
                 </div>
@@ -381,8 +509,20 @@ const DoctorProfile = () => {
                       <FaUser className="w-8 h-8 text-blue-600" />
                     </div>
                   )}
-                  <h3 className="font-semibold text-gray-900">{doctor.name}</h3>
-                  <p className="text-gray-600 text-sm">{Array.isArray(profile?.specialty) ? profile.specialty[0] : profile?.specialty}</p>
+                  <h3 className="font-semibold text-gray-900">{doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name}</h3>
+                  <p className="text-gray-600 text-sm">
+                    {(() => {
+                      const role = doctor.role || doctor.role_name;
+                      const roleMap = {
+                        'clinique': 'Clinique',
+                        'pharmacie': 'Pharmacie',
+                        'parapharmacie': 'Parapharmacie',
+                        'labo_analyse': 'Laboratoire d\'analyse',
+                        'centre_radiologie': 'Centre de radiologie'
+                      };
+                      return roleMap[role] || (Array.isArray(profile?.specialty) ? profile.specialty[0] : profile?.specialty) || role;
+                    })()}
+                  </p>
                 </div>
                 
                 <button
@@ -393,16 +533,16 @@ const DoctorProfile = () => {
                 </button>
                 
                 <div className="mt-4 space-y-2 text-sm">
-                  {profile?.phone && (
+                  {(doctor?.phone || profile?.phone) && (
                     <div className="flex items-center space-x-2">
                       <FaPhone className="w-4 h-4 text-gray-400" />
-                      <span className="text-gray-600">{profile.phone}</span>
+                      <span className="text-gray-600">{doctor.phone || profile.phone}</span>
                     </div>
                   )}
-                  {profile?.adresse && (
+                  {(doctor?.location || profile?.adresse || doctor?.adresse) && (
                     <div className="flex items-center space-x-2">
                       <FaMapMarkerAlt className="w-4 h-4 text-gray-400" />
-                      <span className="text-gray-600">{profile.adresse}</span>
+                      <span className="text-gray-600">{doctor.localisation || doctor.location || profile?.adresse || doctor.adresse}</span>
                     </div>
                   )}
                 </div>
@@ -421,8 +561,8 @@ const DoctorProfile = () => {
           
           <div className="space-y-8">
             
-            {/* Presentation text */}
-            {profile?.presentation && (
+            {/* Presentation text - works for both doctors and organizations */}
+            {(profile?.presentation || profile?.description || doctor?.presentation || doctor?.description || doctor?.org_presentation) && (
               <div className="bg-gradient-to-br from-white to-indigo-50 rounded-xl shadow-lg border border-indigo-100 p-8 hover:shadow-xl transition-all duration-300">
                 <div className="flex items-center mb-6">
                   <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl flex items-center justify-center mr-4">
@@ -431,7 +571,39 @@ const DoctorProfile = () => {
                   <h3 className="text-xl font-bold text-gray-900">À propos</h3>
                 </div>
                 <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
-                  <p className="text-gray-700 leading-relaxed text-base">{profile.presentation}</p>
+                  <p className="text-gray-700 leading-relaxed text-lg">
+                    {profile?.presentation || profile?.description || doctor?.presentation || doctor?.description || doctor?.org_presentation}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Services for organizations */}
+            {(profile?.services_description || doctor?.services_description) && (
+              <div className="bg-gradient-to-br from-white to-green-50 rounded-xl shadow-lg border border-green-100 p-8 hover:shadow-xl transition-all duration-300">
+                <div className="flex items-center mb-6">
+                  <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center mr-4">
+                    <FaStethoscope className="w-6 h-6 text-white" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">Services proposés</h3>
+                </div>
+                <div className="bg-white rounded-lg p-6 border-l-4 border-green-500">
+                  <p className="text-gray-700 leading-relaxed text-base">{profile?.services_description || doctor?.services_description}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Additional info for organizations */}
+            {(profile?.additional_info || doctor?.additional_info) && (
+              <div className="bg-gradient-to-br from-white to-purple-50 rounded-xl shadow-lg border border-purple-100 p-8 hover:shadow-xl transition-all duration-300">
+                <div className="flex items-center mb-6">
+                  <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center mr-4">
+                    <FaInfoCircle className="w-6 h-6 text-white" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">Informations complémentaires</h3>
+                </div>
+                <div className="bg-white rounded-lg p-6 border-l-4 border-purple-500">
+                  <p className="text-gray-700 leading-relaxed text-base">{profile?.additional_info || doctor?.additional_info}</p>
                 </div>
               </div>
             )}
@@ -546,7 +718,7 @@ const DoctorProfile = () => {
                   Ce soignant réserve la prise de rendez-vous en ligne aux patients déjà suivis.
                 </p>
                 <p className="text-gray-700 mt-2">
-                  Vous pouvez le contacter au {profile?.phone || user?.phone || "numéro non disponible"}.
+                  Vous pouvez le contacter au {doctor?.phone || profile?.phone || "numéro non disponible"}.
                 </p>
               </div>
             </div>
@@ -554,7 +726,7 @@ const DoctorProfile = () => {
         )}
 
         {/* Moyens de paiement */}
-        {profile?.moyens_paiement && (
+        {(profile?.moyens_paiement || doctor?.moyens_paiement) && (
           <section className="bg-gradient-to-br from-white to-blue-50 rounded-xl shadow-lg border border-blue-100 p-8">
             <div className="flex items-center mb-6">
               <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center mr-4">
@@ -566,10 +738,11 @@ const DoctorProfile = () => {
               {(() => {
                 let moyens = [];
                 try {
-                  if (typeof profile.moyens_paiement === 'string') {
-                    moyens = JSON.parse(profile.moyens_paiement);
-                  } else if (Array.isArray(profile.moyens_paiement)) {
-                    moyens = profile.moyens_paiement;
+                  const moyensData = profile?.moyens_paiement || doctor?.moyens_paiement;
+                  if (typeof moyensData === 'string') {
+                    moyens = JSON.parse(moyensData);
+                  } else if (Array.isArray(moyensData)) {
+                    moyens = moyensData;
                   }
                 } catch (e) {
                   moyens = [];
@@ -587,7 +760,7 @@ const DoctorProfile = () => {
         )}
 
         {/* Moyens de transport */}
-        {profile?.moyens_transport && (
+        {(profile?.moyens_transport || doctor?.moyens_transport) && (
           <section className="bg-gradient-to-br from-white to-green-50 rounded-xl shadow-lg border border-green-100 p-8">
             <div className="flex items-center mb-6">
               <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center mr-4">
@@ -599,10 +772,11 @@ const DoctorProfile = () => {
               {(() => {
                 let transports = [];
                 try {
-                  if (typeof profile.moyens_transport === 'string') {
-                    transports = JSON.parse(profile.moyens_transport);
-                  } else if (Array.isArray(profile.moyens_transport)) {
-                    transports = profile.moyens_transport;
+                  const transportData = profile?.moyens_transport || doctor?.moyens_transport;
+                  if (typeof transportData === 'string') {
+                    transports = JSON.parse(transportData);
+                  } else if (Array.isArray(transportData)) {
+                    transports = transportData;
                   }
                 } catch (e) {
                   transports = [];
@@ -619,7 +793,7 @@ const DoctorProfile = () => {
         )}
 
         {/* Informations pratiques */}
-        {profile?.informations_pratiques && (
+        {(profile?.informations_pratiques || doctor?.informations_pratiques) && (
           <section className="bg-gradient-to-br from-white to-orange-50 rounded-xl shadow-lg border border-orange-100 p-8">
             <div className="flex items-center mb-6">
               <div className="w-12 h-12 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center mr-4">
@@ -628,7 +802,7 @@ const DoctorProfile = () => {
               <h2 className="text-xl font-bold text-gray-900">Informations pratiques</h2>
             </div>
             <div className="bg-white rounded-lg p-6 border-l-4 border-orange-500">
-              <p className="text-gray-700 leading-relaxed">{profile.informations_pratiques}</p>
+              <p className="text-gray-700 leading-relaxed">{profile?.informations_pratiques || doctor?.informations_pratiques}</p>
             </div>
           </section>
         )}
@@ -645,32 +819,41 @@ const DoctorProfile = () => {
             {/* Horaires d'ouverture */}
             <div className="bg-white rounded-lg p-6 border-l-4 border-teal-500">
               <h3 className="text-lg font-semibold text-teal-700 mb-4">Horaires d'ouverture</h3>
-              {profile?.jours_disponibles ? (
+              {(profile?.jours_disponibles || doctor?.jours_disponibles || profile?.horaire_start || doctor?.horaire_start) ? (
                 <div className="space-y-2">
                   {(() => {
                     let jours = [];
                     try {
-                      if (typeof profile.jours_disponibles === 'string') {
-                        jours = JSON.parse(profile.jours_disponibles);
-                      } else if (Array.isArray(profile.jours_disponibles)) {
-                        jours = profile.jours_disponibles;
+                      const joursData = profile?.jours_disponibles || doctor?.jours_disponibles;
+                      if (typeof joursData === 'string') {
+                        jours = JSON.parse(joursData);
+                      } else if (Array.isArray(joursData)) {
+                        jours = joursData;
                       }
                     } catch (e) {
                       jours = [];
                     }
                     
                     const joursSemaine = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+                    const horaireStart = profile?.horaire_start || doctor?.horaire_start;
+                    const horaireEnd = profile?.horaire_end || doctor?.horaire_end;
+                    
                     return joursSemaine.map(jour => (
                       <div key={jour} className="flex justify-between items-center py-2 border-b border-gray-100 last:border-b-0">
                         <span className="font-medium text-gray-700">{jour} :</span>
                         <span className="text-gray-600">
-                          {jours.includes(jour) ? 
-                            (profile?.horaire_start && profile?.horaire_end ? 
-                              `${profile.horaire_start} - ${profile.horaire_end}` : 
+                          {jours.length > 0 ? (
+                            jours.includes(jour) ? 
+                              (horaireStart && horaireEnd ? 
+                                `${horaireStart} - ${horaireEnd}` : 
+                                "Consultations sur rendez-vous"
+                              ) : 
+                              "Fermé"
+                          ) : (
+                            horaireStart && horaireEnd ? 
+                              `${horaireStart} - ${horaireEnd}` : 
                               "Consultations sur rendez-vous"
-                            ) : 
-                            "Fermé"
-                          }
+                          )}
                         </span>
                       </div>
                     ));

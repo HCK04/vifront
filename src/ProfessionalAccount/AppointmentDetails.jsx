@@ -241,123 +241,9 @@ const AppointmentDetails = () => {
                   </p>
                 </div>
                 
-                {/* Price Information */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-500 mb-1">Tarification</label>
-                  <div className="space-y-2">
-                    {originalPrice ? (
-                      discountPercentage > 0 ? (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-gray-600">Prix original:</span>
-                            <span className="text-gray-500 line-through">{originalPrice} MAD</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-green-600">Réduction ({discountPercentage}%):</span>
-                            <span className="text-green-600">-{(originalPrice - finalPrice).toFixed(2)} MAD</span>
-                          </div>
-                          <div className="flex items-center justify-between font-semibold border-t pt-2">
-                            <span className="text-gray-800">Prix final:</span>
-                            <span className="text-green-600 text-lg">{finalPrice.toFixed(2)} MAD</span>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-800">Prix:</span>
-                          <span className="text-blue-600 text-lg font-semibold">{originalPrice} MAD</span>
-                        </div>
-                      )
-                    ) : (
-                      <div className="flex items-center justify-between">
-                        <span className="text-gray-600">Prix:</span>
-                        <span className="text-gray-500 italic">Non spécifié</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
               </div>
             </div>
 
-            {/* Annonce Information */}
-            <div className="bg-white rounded-xl shadow p-6">
-              <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center">
-                <FaTag className="mr-2 text-blue-600" />
-                {appointment.annonce ? 'Annonce Associée' : 'Information Tarifaire'}
-              </h2>
-              
-              <div className="space-y-4">
-                {appointment.annonce ? (
-                  <>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-1">Titre</label>
-                      <p className="text-lg font-medium text-gray-800">
-                        {appointment.annonce.title}
-                      </p>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-1">Description</label>
-                      <p className="text-gray-800">
-                        {appointment.annonce.description}
-                      </p>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-1">Prix original</label>
-                      <p className="text-gray-800">
-                        {originalPrice} MAD
-                      </p>
-                    </div>
-                    
-                    {discountPercentage > 0 && (
-                      <div>
-                        <label className="block text-sm font-medium text-gray-500 mb-1">Réduction</label>
-                        <p className="text-green-600 font-medium">
-                          -{discountPercentage}%
-                        </p>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="text-center py-4">
-                    <p className="text-gray-500 text-sm">
-                      Aucune annonce associée à ce rendez-vous
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Price Information */}
-            <div className="bg-white rounded-xl shadow p-6">
-              <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center">
-                <FaEuroSign className="mr-2 text-blue-600" />
-                Tarification
-              </h2>
-              
-              <div className="space-y-4">
-                {discountPercentage > 0 && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500 mb-1">Prix original</label>
-                    <p className="text-gray-500 line-through">
-                      {originalPrice} MAD
-                    </p>
-                  </div>
-                )}
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-500 mb-1">Prix final</label>
-                  <p className="text-2xl font-bold text-green-600">
-                    {finalPrice.toFixed(2)} MAD
-                  </p>
-                  {discountPercentage > 0 && (
-                    <p className="text-sm text-green-600">
-                      Économie de {(originalPrice - finalPrice).toFixed(2)} MAD
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Action Buttons */}
@@ -394,15 +280,6 @@ const AppointmentDetails = () => {
             </div>
           )}
 
-          {/* Notes Section */}
-          {appointment.notes && (
-            <div className="mt-8 bg-white rounded-xl shadow p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Notes</h3>
-              <p className="text-gray-700 leading-relaxed">
-                {appointment.notes}
-              </p>
-            </div>
-          )}
         </div>
       </main>
     </div>

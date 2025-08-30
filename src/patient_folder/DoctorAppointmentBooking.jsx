@@ -33,7 +33,6 @@ const DoctorAppointmentBooking = () => {
   const bookingData = getBookingData();
   const doctorId = bookingData?.doctorId;
   const announcementId = bookingData?.announcementId;
-  const price = bookingData?.price;
   
   const [doctor, setDoctor] = useState(null);
   const [announcement, setAnnouncement] = useState(null);
@@ -74,24 +73,43 @@ const DoctorAppointmentBooking = () => {
       }
 
       try {
-        const promises = [
-          api.get(`/medecins/${doctorId}`)
-        ];
-
-        if (announcementId) {
-          promises.push(api.get(`/annonces/${announcementId}`));
-        }
-
-        const responses = await Promise.all(promises);
+        let doctorData = null;
         
-        if (responses[0]?.data) {
-          setDoctor(responses[0].data);
-        } else {
-          throw new Error('Doctor data not received');
+        // Try the unified professionals endpoint first
+        try {
+          const response = await api.get(`/professionals/${doctorId}`);
+          doctorData = response.data;
+        } catch (professionalError) {
+          // Fallback chain for different profile types
+          const endpoints = [`/medecins/${doctorId}`, `/organisations/${doctorId}`, `/profiles/${doctorId}`];
+          
+          for (const endpoint of endpoints) {
+            try {
+              const response = await api.get(endpoint);
+              doctorData = response.data;
+              break;
+            } catch (error) {
+              continue;
+            }
+          }
         }
-
-        if (responses[1]?.data) {
-          setAnnouncement(responses[1].data);
+        
+        if (!doctorData) {
+          throw new Error('Doctor data not found');
+        }
+        
+        setDoctor(doctorData);
+        
+        // Handle announcement if provided
+        if (announcementId) {
+          try {
+            const announcementResponse = await api.get(`/annonces/${announcementId}`);
+            if (announcementResponse?.data) {
+              setAnnouncement(announcementResponse.data);
+            }
+          } catch (announcementError) {
+            console.warn('Failed to fetch announcement:', announcementError);
+          }
         }
 
       } catch (error) {
@@ -145,6 +163,7 @@ const DoctorAppointmentBooking = () => {
         target_role: 'doctor',
         date_time: `${appointmentData.date} ${appointmentData.time}`,
         reason: appointmentData.reason,
+        status: 'confirmed',
         announcement_id: announcementId || null
       });
 
@@ -435,10 +454,6 @@ const DoctorAppointmentBooking = () => {
                   <h2 className="text-xl font-bold mb-2">{announcement.title}</h2>
                   <p className="text-blue-100 mb-2">{announcement.description}</p>
                   <div className="flex items-center gap-4 text-sm">
-                    <span className="flex items-center gap-1">
-                      <FaMoneyBillWave />
-                      {price}€
-                    </span>
                     {announcement.user && (
                       <span className="flex items-center gap-1">
                         <FaUserMd />
@@ -464,12 +479,6 @@ const DoctorAppointmentBooking = () => {
                         <span className="flex items-center gap-1">
                           <FaMapMarkerAlt />
                           {doctor.location}
-                        </span>
-                      )}
-                      {price && (
-                        <span className="flex items-center gap-1">
-                          <FaMoneyBillWave />
-                          {price}€
                         </span>
                       )}
                     </div>

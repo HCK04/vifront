@@ -25,6 +25,7 @@
     "node-report": "^2.2.11",
     "number-flow": "^0.5.8",
     "qrcode": "^1.5.4",
+    "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-icons": "^4.12.0",

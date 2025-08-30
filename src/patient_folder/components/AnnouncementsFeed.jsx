@@ -195,15 +195,9 @@ function AnnouncementsFeed() {
       // Use user_id as the doctor ID since announcements are created by doctors
       const doctorId = announcement.user_id || announcement.user?.id;
       if (doctorId) {
-        // Navigate to booking page with doctor and price info
-        const price = isSubscribed && announcement.pourcentage_reduction > 0 
-          ? (announcement.price * (1 - announcement.pourcentage_reduction / 100)).toFixed(2)
-          : announcement.price;
-        
         // Store booking data securely in sessionStorage instead of URL params
         sessionStorage.setItem('bookingData', JSON.stringify({
           doctorId: doctorId,
-          price: price,
           announcementId: announcement.id,
           timestamp: Date.now()
         }));
@@ -332,42 +326,7 @@ function AnnouncementsFeed() {
               
               <p className="text-sm text-gray-600 mt-2">{announcement.description}</p>
               
-              {/* Price Section */}
-              {announcement.price && (
-                <div className="mt-3">
-                  <div className="flex items-center mb-2">
-                    <FaMoneyBillWave className="mr-2 text-green-600" />
-                    <span className="text-lg font-bold text-gray-800">
-                      {announcement.price} MAD
-                    </span>
-                  </div>
-                  
-                  {!isSubscribed && announcement.pourcentage_reduction > 0 && (
-                    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-2">
-                      <div className="flex items-center">
-                        <FaCrown className="mr-2 text-blue-600" />
-                        <span className="text-xs text-blue-800 font-medium">
-                          Abonnez-vous pour bénéficier de {announcement.pourcentage_reduction}% de réduction
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {isSubscribed && announcement.pourcentage_reduction > 0 && (
-                    <div className="flex items-center space-x-2">
-                      <span className="text-lg font-bold text-green-600">
-                        {(announcement.price * (1 - announcement.pourcentage_reduction / 100)).toFixed(2)} MAD
-                      </span>
-                      <span className="text-sm text-gray-500 line-through">
-                        {announcement.price} MAD
-                      </span>
-                      <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-medium">
-                        -{announcement.pourcentage_reduction}% abonné
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
+
 
               {/* Contact Information */}
               <div className="mt-3 space-y-1">
@@ -441,14 +400,6 @@ function AnnouncementsFeed() {
                     <>
                       <FaClock />
                       <span>Prendre RDV</span>
-                      {announcement.price && (
-                        <span className="ml-2 bg-white/20 px-2 py-1 rounded text-xs">
-                          {isSubscribed && announcement.pourcentage_reduction > 0 
-                            ? `${(announcement.price * (1 - announcement.pourcentage_reduction / 100)).toFixed(2)} MAD`
-                            : `${announcement.price} MAD`
-                          }
-                        </span>
-                      )}
                     </>
                   )}
                 </button>

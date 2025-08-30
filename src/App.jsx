@@ -3,17 +3,18 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import Acceuil from "./Acceuil";
-import Auth from "./Auth";
-import AcceuilPatient from "./patient_folder/AcceuilPatient";
+import AcceuilPatient from "./patient_folder/components/AcceuilPatient";
 import DoctorDetail from "./patient_folder/DoctorDetail";
-import DoctorProfile from './patient_folder/DoctorProfile';
+import DoctorProfile from './patient_folder/DoctorProfileDoctolib';
 import DoctolibDemo from './pages/DoctolibDemo';
+import RendezVous from './patient_folder/RendezVous';
 import OrganizationDetail from "./patient_folder/OrganizationDetail";
 import Profile from "./patient_folder/Profile";
 import DocAcceuil from "./ProfessionalAccount/DocAcceuil";
 import GlobalLogin from "./GlobalLogin";
 import AdminDashboard from "./Admin/AdminDashboard";
 import ProfessionalDoctorProfile from "./ProfessionalAccount/DoctorProfile";
+import OrganizationProfile from "./ProfessionalAccount/OrganizationProfile";
 import AppointmentBooking from "./patient_folder/AppointmentBooking";
 import DoctorAppointmentBooking from "./patient_folder/DoctorAppointmentBooking";
 import AppointmentsList from "./patient_folder/components/AppointmentsList";
@@ -35,7 +36,6 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Acceuil />} />
-        <Route path="/auth" element={<Auth />} />
         
         {/* Separate auth pages */}
         <Route path="/patient-auth" element={<PatientAuth />} />
@@ -46,9 +46,16 @@ function App() {
         
         {/* City search results - accessible to all */}
         <Route path="/recherche/:city" element={<CitySearchResults />} />
+        <Route path="/recherche" element={<CitySearchResults />} />
         
         {/* Healthcare professional profile - accessible to all */}
         <Route path="/recherche/profil/:id" element={<DoctorProfile />} />
+        
+        {/* Rendez-vous booking page - accessible to all */}
+        <Route path="/rendez-vous/:doctorId" element={<RendezVous />} />
+        
+        {/* Appointment confirmation page - patient only */}
+        
         
         {/* Patient-only routes */}
         <Route 
@@ -148,7 +155,7 @@ function App() {
         <Route 
           path="/doc" 
           element={
-            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue', 'clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie']}>
               <DocAcceuil />
             </ProtectedRoute>
           } 
@@ -156,7 +163,7 @@ function App() {
         <Route 
           path="/doctor/dashboard" 
           element={
-            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue', 'clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie']}>
               <DocAcceuil />
             </ProtectedRoute>
           } 
@@ -170,9 +177,17 @@ function App() {
           } 
         />
         <Route 
+          path="/organization/profile" 
+          element={
+            <ProtectedRoute allowedRoles={['clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie']}>
+              <OrganizationProfile />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
           path="/doctor/appointments/:id" 
           element={
-            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue']}>
+            <ProtectedRoute allowedRoles={['medecin', 'kine', 'orthophoniste', 'psychologue', 'clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie']}>
               <DoctorAppointmentDetails />
             </ProtectedRoute>
           } 

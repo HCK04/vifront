@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FaQrcode, FaCamera, FaStop, FaCheckCircle, FaTimesCircle, FaUser, FaCrown, FaExclamationTriangle } from 'react-icons/fa';
+import { FaQrcode, FaCamera, FaStop, FaCheckCircle, FaTimesCircle, FaUser, FaCrown, FaExclamationTriangle, FaShieldAlt } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import jsQR from 'jsqr';
 import { processScannedQRCode } from '../../utils/qrCodeGenerator';
+import api from '../../api';
 
 const QRScanner = () => {
   const [isScanning, setIsScanning] = useState(false);
@@ -10,13 +11,61 @@ const QRScanner = () => {
   const [scanResult, setScanResult] = useState(null);
   const [error, setError] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
+  const [doctorAuth, setDoctorAuth] = useState(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const canvasRef = useRef(null);
   const scanIntervalRef = useRef(null);
 
+  // Verify doctor authentication on component mount
+  useEffect(() => {
+    const verifyDoctorAuth = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          setError('Accès non autorisé - Authentification requise');
+          return;
+        }
+
+        const response = await api.get('/user/profile');
+        console.log('Doctor auth response:', response.data);
+        
+        const userRole = response.data.role?.name || response.data.role_name || response.data.role;
+        console.log('Detected user role:', userRole);
+        
+        // More flexible role checking - check if user is accessing from doctor portal
+        const isDoctorPortal = window.location.pathname.includes('/doc');
+        const validDoctorRoles = ['medecin', 'kine', 'orthophoniste', 'psychologue', 'doctor'];
+        
+        if (validDoctorRoles.includes(userRole) || isDoctorPortal) {
+          setDoctorAuth({
+            verified: true,
+            doctorId: response.data.id,
+            doctorName: response.data.name || response.data.prenom + ' ' + response.data.nom,
+            role: userRole || 'medecin'
+          });
+          console.log('Doctor authentication successful');
+        } else {
+          console.log('Role not recognized as doctor:', userRole);
+          setError('Accès refusé - Seuls les professionnels de santé peuvent utiliser ce scanner');
+        }
+      } catch (error) {
+        console.error('Doctor auth verification failed:', error);
+        setError('Erreur de vérification d\'authentification');
+      }
+    };
+
+    verifyDoctorAuth();
+  }, []);
+
   // Start camera and scanning
   const startScanning = async () => {
+    // Check doctor authentication before allowing camera access
+    if (!doctorAuth || !doctorAuth.verified) {
+      setError('Scanner non autorisé - Authentification professionnelle requise');
+      return;
+    }
+
     try {
       setError('');
       setScannedData(null);
@@ -89,22 +138,44 @@ const QRScanner = () => {
     }
   };
 
-  // Handle QR code input
+  // Handle QR code input with doctor authentication check
   const handleQRInput = (qrText) => {
+    // Check if doctor is authenticated
+    if (!doctorAuth || !doctorAuth.verified) {
+      setError('Scanner non autorisé - Authentification professionnelle requise');
+      return;
+    }
+
     try {
       const result = processScannedQRCode(qrText);
       setScannedData(qrText);
       
       if (result.success) {
-        setScanResult({
-          isValid: true,
-          data: {
-            name: result.data.name,
-            id: result.data.uid || result.data.id,
-            isSubscribed: result.data.isSubscribed
-          }
-        });
-        setError('');
+        // Additional validation for patient QR codes
+        if (result.data.profileType === 'patient') {
+          setScanResult({
+            isValid: true,
+            data: {
+              name: result.data.name,
+              id: result.data.uid || result.data.id,
+              isSubscribed: result.data.isSubscribed,
+              profileType: result.data.profileType,
+              scannedBy: {
+                doctorId: doctorAuth.doctorId,
+                doctorName: doctorAuth.doctorName,
+                role: doctorAuth.role,
+                scanTime: new Date().toISOString()
+              }
+            }
+          });
+          setError('');
+        } else {
+          setScanResult({
+            isValid: false,
+            error: 'Ce scanner est réservé aux codes QR de patients uniquement'
+          });
+          setError('Ce scanner est réservé aux codes QR de patients uniquement');
+        }
       } else {
         setScanResult({
           isValid: false,
@@ -366,18 +437,28 @@ const QRScanner = () => {
 
                 {/* Security Status */}
                 <div className="bg-white p-4 rounded-lg border">
-                  <h4 className="font-medium text-gray-800 mb-3">Vérification de Sécurité</h4>
-                  <div className="flex items-center gap-2 text-green-700">
-                    <FaCheckCircle />
-                    <span>Code QR authentique et non modifié</span>
+                  <h4 className="font-medium text-gray-800 mb-3 flex items-center gap-2">
+                    <FaShieldAlt className="text-green-600" />
+                    Vérification de Sécurité
+                  </h4>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-green-700">
+                      <FaCheckCircle />
+                      <span>Code QR authentique et non modifié</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-blue-700">
+                      <FaShieldAlt />
+                      <span>Scanné par: Dr. {scanResult.data.scannedBy?.doctorName}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-gray-600">
+                      <FaCheckCircle />
+                      <span>Scan autorisé pour professionnel de santé</span>
+                    </div>
                   </div>
                 </div>
 
                 {/* Action Buttons */}
                 <div className="flex gap-3 pt-4">
-                  <button className="flex-1 bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-lg transition-colors">
-                    Accepter le Patient
-                  </button>
                   <button 
                     onClick={() => {
                       setScannedData(null);

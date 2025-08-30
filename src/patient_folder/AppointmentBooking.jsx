@@ -30,15 +30,47 @@ const AppointmentBooking = () => {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  // Fetch organization info
+  // Fetch organization or doctor info
   useEffect(() => {
-    const fetchOrganizationDetails = async () => {
+    const fetchProviderDetails = async () => {
       try {
         setLoading(true);
-        const response = await api.get(`/organisations/${id}`);
-        setOrganization(response.data);
+        let providerData = null;
+        
+        // Try the new professional profile endpoint first
+        try {
+          console.log(`Fetching provider from /professionals/${id}`);
+          const response = await api.get(`/professionals/${id}`);
+          providerData = response.data;
+          console.log('Professional profile data:', providerData);
+        } catch (professionalError) {
+          console.log('Professional profile failed, trying fallback endpoints...');
+          
+          // Fallback to other endpoints
+          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
+          
+          for (const endpoint of endpoints) {
+            try {
+              console.log(`Trying fallback endpoint: ${endpoint}`);
+              const response = await api.get(endpoint);
+              providerData = response.data;
+              console.log(`Success with ${endpoint}:`, providerData);
+              break;
+            } catch (fallbackError) {
+              console.log(`${endpoint} failed:`, fallbackError.message);
+              continue;
+            }
+          }
+        }
+
+        if (providerData) {
+          setOrganization(providerData);
+        } else {
+          console.log('No provider data found');
+          setOrganization(null);
+        }
       } catch (err) {
-        console.error('Error fetching organization details:', err);
+        console.error('Error fetching provider details:', err);
         setOrganization(null);
       } finally {
         setLoading(false);
@@ -46,7 +78,7 @@ const AppointmentBooking = () => {
     };
 
     if (id) {
-      fetchOrganizationDetails();
+      fetchProviderDetails();
     }
   }, [id]);
 
@@ -64,8 +96,13 @@ const AppointmentBooking = () => {
     
     // Debug: Log the data being sent
     const requestData = {
-      organization_id: parseInt(id),
-      ...appointmentData
+      organization_id: id,
+      date_time: `${appointmentData.date} ${appointmentData.time}`,
+      reason: appointmentData.reason,
+      patient_name: appointmentData.patientName,
+      patient_phone: appointmentData.patientPhone,
+      patient_email: appointmentData.patientEmail,
+      status: 'confirmed'
     };
     console.log('Sending appointment data:', requestData);
     
@@ -177,28 +214,31 @@ const AppointmentBooking = () => {
 
           {/* Organization Info */}
           <div className="px-8 py-6 bg-gray-50 border-b">
-            <div className="flex items-center justify-center">
-              <div className="text-center">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  {organization.name}
-                </h2>
-                <p className="text-blue-600 font-semibold mb-2">
-                  {getOrgTypeLabel(organization.type)}
-                </p>
-                <div className="flex items-center justify-center gap-6 text-sm text-gray-600">
-                  {organization.location && (
-                    <span className="flex items-center gap-2">
-                      <FaMapMarkerAlt className="w-4 h-4" />
-                      {organization.location}
-                    </span>
-                  )}
-                  {organization.phone && (
-                    <span className="flex items-center gap-2">
-                      <FaPhone className="w-4 h-4" />
-                      {organization.phone}
-                    </span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center">
+                  {organization.etablissement_image ? (
+                    <img 
+                      src={organization.etablissement_image} 
+                      alt={organization.name}
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                  ) : (
+                    getOrgIcon(organization.type)
                   )}
                 </div>
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900">{organization.name}</h2>
+                  <p className="text-gray-600">{getOrgTypeLabel(organization.type) || organization.type}</p>
+                  <div className="flex items-center text-gray-500 text-sm mt-1">
+                    <FaMapMarkerAlt className="mr-1" />
+                    <span>{organization.location || organization.adresse}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center space-x-2">
+                <FaStar className="text-yellow-500" />
+                <span className="font-semibold">{organization.rating || '4.8'}</span>
               </div>
             </div>
           </div>

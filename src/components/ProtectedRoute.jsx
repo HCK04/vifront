@@ -54,8 +54,10 @@ const ProtectedRoute = ({ children, allowedRoles, redirectTo = "/" }) => {
   }
 
   if (!user) {
-    // Not authenticated, redirect to login
-    return <Navigate to="/auth" replace />;
+    // Not authenticated, redirect to login based on allowed roles
+    const isProfessionalRoute = allowedRoles.includes('medecin') || allowedRoles.includes('kine') || allowedRoles.includes('orthophoniste') || allowedRoles.includes('psychologue') || allowedRoles.includes('clinique') || allowedRoles.includes('pharmacie') || allowedRoles.includes('parapharmacie') || allowedRoles.includes('labo_analyse') || allowedRoles.includes('centre_radiologie');
+    const redirectPath = isProfessionalRoute ? '/professional-auth' : '/patient-auth';
+    return <Navigate to={redirectPath} replace />;
   }
 
   if (!isAuthorized) {
@@ -63,7 +65,7 @@ const ProtectedRoute = ({ children, allowedRoles, redirectTo = "/" }) => {
     const userRole = user.role?.name || user.role_name;
     
     // Redirect based on user's actual role
-    if (['medecin', 'kine', 'orthophoniste', 'psychologue'].includes(userRole)) {
+    if (['medecin', 'kine', 'orthophoniste', 'psychologue', 'clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie'].includes(userRole)) {
       return <Navigate to="/doc" replace />;
     } else if (userRole === 'patient') {
       return <Navigate to="/patient" replace />;

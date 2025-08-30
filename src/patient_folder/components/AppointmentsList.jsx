@@ -22,6 +22,9 @@ const AppointmentsList = () => {
   }, []);
 
   const getStatusBadge = (status) => {
+    // Show as confirmed unless it's cancelled/canceled
+    const displayStatus = ['cancelled', 'canceled'].includes(status) ? status : 'confirmed';
+    
     const statusStyles = {
       pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
       scheduled: 'bg-blue-100 text-blue-800 border-blue-200',
@@ -33,8 +36,8 @@ const AppointmentsList = () => {
     };
     
     const statusLabels = {
-      pending: 'En attente',
-      scheduled: 'Programmé',
+      pending: 'Confirmé',
+      scheduled: 'Confirmé',
       confirmed: 'Confirmé',
       cancelled: 'Annulé',
       canceled: 'Annulé',
@@ -43,8 +46,8 @@ const AppointmentsList = () => {
     };
 
     return (
-      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${statusStyles[status] || statusStyles.pending}`}>
-        {statusLabels[status] || 'En attente'}
+      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${statusStyles[displayStatus] || statusStyles.confirmed}`}>
+        {statusLabels[status] === 'Annulé' ? 'Annulé' : 'Confirmé'}
       </span>
     );
   };

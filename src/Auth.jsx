@@ -109,84 +109,52 @@ function Auth({ allowedCategories = null }) {
     password: "",
   });
   const [registerForm, setRegisterForm] = useState({
-    email: "test@example.com",
-    password: "Test123!@#",
-    password_confirmation: "Test123!@#",
-    name: "Dr. Ahmed Benali",
-    phone: "0612345678",
+    email: "",
+    password: "",
+    password_confirmation: "",
+    name: "",
+    phone: "",
     role_id: null,
-    age: "35",
-    gender: "male",
-    blood_type: "A+",
-    allergies: ["Aucune"],
-    chronic_diseases: ["Aucune"],
-    specialty: ["Cardiologie"],
+    age: "",
+    gender: "",
+    blood_type: "",
+    allergies: [],
+    chronic_diseases: [],
+    specialty: [],
     other_specialty: "",
-    horaire_start: "08:00",
-    horaire_end: "18:00",
-    adresse: "123 Avenue Mohammed V, Quartier Maarif",
-    ville: "Casablanca",
-    nom_etablissement: "Clinique Al Amal",
-    responsable_name: "Dr. Fatima Zahra",
-    services: ["Consultation générale", "Urgences"],
+    horaire_start: "",
+    horaire_end: "",
+    adresse: "",
+    ville: "",
+    nom_etablissement: "",
+    responsable_name: "",
+    services: [],
     other_service: "",
     // CV fields for healthcare professionals
-    presentation: "Médecin cardiologue expérimenté avec plus de 10 ans d'expérience dans le traitement des maladies cardiovasculaires. Spécialisé dans l'échocardiographie et les interventions cardiaques non invasives.",
+    presentation: "",
     carte_professionnelle: null,
-    diplomes: [
-      {
-        annee: "2010",
-        universite: "Université Mohammed V",
-        nom: "Diplôme d'État de docteur en médecine",
-        fichier: null
-      },
-      {
-        annee: "2013",
-        universite: "CHU Ibn Rochd",
-        nom: "Spécialité en Cardiologie",
-        fichier: null
-      }
-    ],
-    experiences: [
-      {
-        poste: "Cardiologue",
-        etablissement: "CHU Ibn Rochd",
-        ville: "Casablanca",
-        debut: "2013",
-        fin: "2018",
-        description: "Prise en charge des patients cardiaques en urgence et consultation. Réalisation d'échocardiographies et cathétérismes cardiaques.",
-        specialites: ["Cardiologie", "Urgences cardiaques"]
-      },
-      {
-        poste: "Cardiologue Senior",
-        etablissement: "Clinique Al Amal",
-        ville: "Casablanca", 
-        debut: "2018",
-        fin: "Présent",
-        description: "Responsable du service de cardiologie. Supervision d'équipe médicale et formation des internes.",
-        specialites: ["Cardiologie interventionnelle", "Échocardiographie"]
-      }
-    ],
+    diplomes: [],
+    experiences: [],
     // Organization profile fields
-    org_presentation: "Clinique moderne spécialisée dans les soins cardiovasculaires avec équipements de pointe et équipe médicale expérimentée.",
-    services_description: "Consultations cardiologiques, échocardiographies, tests d'effort, holter ECG, cathétérismes cardiaques, chirurgie cardiaque.",
-    additional_info: "Parking gratuit disponible. Accès handicapés. Prise en charge CNOPS et CNSS.",
+    org_presentation: "",
+    services_description: "",
+    additional_info: "",
     // New profile fields
-    moyens_paiement: ["Espèces", "Cartes bancaires", "Chèques"],
-    moyens_transport: ["Métro", "Bus", "Parking public", "Station de taxi"],
-    informations_pratiques: "2ème étage, ascenseur disponible. Entrée principale, code d'accès 1234. Salle d'attente climatisée.",
-    jours_disponibles: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
-    contact_urgence: "0661234567",
+    moyens_paiement: [],
+    moyens_transport: [],
+    informations_pratiques: "",
+    jours_disponibles: [],
+    contact_urgence: "",
     rdv_patients_suivis_uniquement: false,
-    numero_carte_professionnelle: "MD123456789"
+    numero_carte_professionnelle: ""
   });
 
   // Validation states - only shown after form submission attempt
   const [formErrors, setFormErrors] = useState({});
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   
-  // Development mode - always true for testing (change to process.env.NODE_ENV === 'development' for production)
-  const isDevelopment = true;
+  // Development mode - disabled for production
+  const isDevelopment = false;
 
   const bloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
@@ -544,6 +512,13 @@ function Auth({ allowedCategories = null }) {
           // Get role from backend response
           const roleName =
             res.data.user.role?.name || res.data.user.role_name || "";
+          
+          // Debug logging to see what role is being returned
+          console.log("Login redirect debug:");
+          console.log("Full user data:", res.data.user);
+          console.log("Role object:", res.data.user.role);
+          console.log("Role name detected:", roleName);
+          
           if (res.data.user.id === 11) {
             window.location.href = "/admin";
           } else if (
@@ -551,10 +526,20 @@ function Auth({ allowedCategories = null }) {
               roleName
             )
           ) {
+            console.log("Redirecting healthcare professional to /doc");
             window.location.href = "/doc";
           } else if (roleName === "patient") {
-            window.location.href = "/patient";
+            console.log("Redirecting patient to /recherche");
+            window.location.href = "/recherche";
+          } else if (
+            ["clinique", "pharmacie", "parapharmacie", "labo_analyse", "centre_radiologie"].includes(
+              roleName
+            )
+          ) {
+            console.log("Redirecting organization to /doc");
+            window.location.href = "/doc";
           } else {
+            console.log("Default redirect to / for role:", roleName);
             window.location.href = "/";
           }
         }, 1500);
@@ -774,9 +759,9 @@ function Auth({ allowedCategories = null }) {
         ].includes(selectedRole.name)
       ) {
         // Organization specific fields
-        formData.append("nom_etablissement", registerForm.nom_etablissement);
-        formData.append("responsable_name", registerForm.responsable_name);
-        formData.append("adresse", registerForm.adresse || ""); // Make sure adresse is always included
+        formData.append("nom_etablissement", registerForm.nom_etablissement || "");
+        formData.append("responsable_name", registerForm.responsable_name || "");
+        formData.append("adresse", registerForm.adresse || "");
         formData.append("ville", registerForm.ville || "");
 
         // Handle services with "Autres" option
@@ -796,13 +781,182 @@ function Auth({ allowedCategories = null }) {
         }
 
         // Organization profile fields
-        formData.append("org_presentation", registerForm.org_presentation || "");
         formData.append("services_description", registerForm.services_description || "");
         formData.append("additional_info", registerForm.additional_info || "");
+        formData.append("description", registerForm.description || "");
         
         // Add horaires for organizations
         formData.append("horaire_start", registerForm.horaire_start || "");
         formData.append("horaire_end", registerForm.horaire_end || "");
+        
+        // Add organization-specific fields based on database schema
+        if (selectedRole.name === "clinique") {
+          formData.append("nom_clinique", registerForm.nom_etablissement || registerForm.name || "");
+          
+          // Add all clinic profile fields
+          formData.append("services_description", registerForm.services_description || "");
+          formData.append("additional_info", registerForm.additional_info || "");
+          formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+          formData.append("contact_urgence", registerForm.contact_urgence || "");
+          formData.append("presentation", registerForm.presentation || "");
+          
+          // Add array fields for clinic
+          if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+            registerForm.moyens_paiement.forEach((payment, index) => {
+              formData.append(`moyens_paiement[${index}]`, payment);
+            });
+          }
+          
+          if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+            registerForm.moyens_transport.forEach((transport, index) => {
+              formData.append(`moyens_transport[${index}]`, transport);
+            });
+          }
+          
+          if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+            registerForm.jours_disponibles.forEach((jour, index) => {
+              formData.append(`jours_disponibles[${index}]`, jour);
+            });
+          }
+        } else if (selectedRole.name === "pharmacie") {
+          formData.append("nom_pharmacie", registerForm.nom_etablissement || registerForm.name || "");
+          formData.append("gerant_name", registerForm.responsable_name || "");
+          
+          // Add all pharmacie profile fields
+          formData.append("org_presentation", registerForm.org_presentation || "");
+          formData.append("services_description", registerForm.services_description || "");
+          formData.append("additional_info", registerForm.additional_info || "");
+          formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+          formData.append("contact_urgence", registerForm.contact_urgence || "");
+          formData.append("presentation", registerForm.presentation || "");
+          
+          // Add array fields for pharmacie
+          if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+            registerForm.moyens_paiement.forEach((payment, index) => {
+              formData.append(`moyens_paiement[${index}]`, payment);
+            });
+          }
+          if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+            registerForm.moyens_transport.forEach((transport, index) => {
+              formData.append(`moyens_transport[${index}]`, transport);
+            });
+          }
+          if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+            registerForm.jours_disponibles.forEach((jour, index) => {
+              formData.append(`jours_disponibles[${index}]`, jour);
+            });
+          }
+        } else if (selectedRole.name === "parapharmacie") {
+          formData.append("nom_parapharmacie", registerForm.nom_etablissement || registerForm.name || "");
+          formData.append("gerant_name", registerForm.responsable_name || "");
+          
+          // Add all parapharmacie profile fields
+          formData.append("additional_info", registerForm.additional_info || "");
+          formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+          formData.append("contact_urgence", registerForm.contact_urgence || "");
+          formData.append("presentation", registerForm.presentation || "");
+          
+          // Add array fields for parapharmacie
+          if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+            registerForm.moyens_paiement.forEach((payment, index) => {
+              formData.append(`moyens_paiement[${index}]`, payment);
+            });
+          }
+          if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+            registerForm.moyens_transport.forEach((transport, index) => {
+              formData.append(`moyens_transport[${index}]`, transport);
+            });
+          }
+          if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+            registerForm.jours_disponibles.forEach((jour, index) => {
+              formData.append(`jours_disponibles[${index}]`, jour);
+            });
+          }
+        } else if (selectedRole.name === "labo_analyse") {
+          formData.append("nom_labo", registerForm.nom_etablissement || registerForm.name || "");
+          formData.append("gerant_name", registerForm.responsable_name || "");
+          
+          // Add all labo_analyse profile fields
+          formData.append("org_presentation", registerForm.org_presentation || "");
+          formData.append("services_description", registerForm.services_description || "");
+          formData.append("additional_info", registerForm.additional_info || "");
+          formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+          formData.append("contact_urgence", registerForm.contact_urgence || "");
+          formData.append("presentation", registerForm.presentation || "");
+          
+          // Add array fields for labo_analyse
+          if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+            registerForm.moyens_paiement.forEach((payment, index) => {
+              formData.append(`moyens_paiement[${index}]`, payment);
+            });
+          }
+          if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+            registerForm.moyens_transport.forEach((transport, index) => {
+              formData.append(`moyens_transport[${index}]`, transport);
+            });
+          }
+          if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+            registerForm.jours_disponibles.forEach((jour, index) => {
+              formData.append(`jours_disponibles[${index}]`, jour);
+            });
+          }
+        } else if (selectedRole.name === "centre_radiologie") {
+          formData.append("nom_centre", registerForm.nom_etablissement || registerForm.name || "");
+          formData.append("gerant_name", registerForm.responsable_name || "");
+          
+          // Add all centre_radiologie profile fields
+          formData.append("additional_info", registerForm.additional_info || "");
+          formData.append("informations_pratiques", registerForm.informations_pratiques || "");
+          formData.append("contact_urgence", registerForm.contact_urgence || "");
+          formData.append("presentation", registerForm.presentation || "");
+          
+          // Add array fields for centre_radiologie
+          if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+            registerForm.moyens_paiement.forEach((payment, index) => {
+              formData.append(`moyens_paiement[${index}]`, payment);
+            });
+          }
+          if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+            registerForm.moyens_transport.forEach((transport, index) => {
+              formData.append(`moyens_transport[${index}]`, transport);
+            });
+          }
+          if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+            registerForm.jours_disponibles.forEach((jour, index) => {
+              formData.append(`jours_disponibles[${index}]`, jour);
+            });
+          }
+        }
+        
+        // Add common organization fields
+        formData.append("disponible", "1");
+        formData.append("rating", "0");
+        
+        // Add additional organization fields that might be in the form
+        if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
+          registerForm.moyens_paiement.forEach((payment, index) => {
+            formData.append(`moyens_paiement[${index}]`, payment);
+          });
+        }
+        
+        if (registerForm.moyens_transport && registerForm.moyens_transport.length > 0) {
+          registerForm.moyens_transport.forEach((transport, index) => {
+            formData.append(`moyens_transport[${index}]`, transport);
+          });
+        }
+        
+        formData.append("contact_urgence", registerForm.contact_urgence || "");
+        
+        if (registerForm.jours_disponibles && registerForm.jours_disponibles.length > 0) {
+          registerForm.jours_disponibles.forEach((jour, index) => {
+            formData.append(`jours_disponibles[${index}]`, jour);
+          });
+        }
+        
+        // Add establishment image if provided
+        if (registerForm.etablissement_image) {
+          formData.append("etablissement_image", registerForm.etablissement_image);
+        }
 
       }
 
@@ -923,7 +1077,13 @@ function Auth({ allowedCategories = null }) {
           ) {
             window.location.href = "/doc";
           } else if (selectedRole.name === "patient") {
-            window.location.href = "/patient";
+            window.location.href = "/recherche";
+          } else if (
+            ["clinique", "pharmacie", "parapharmacie", "labo_analyse", "centre_radiologie"].includes(
+              selectedRole.name
+            )
+          ) {
+            window.location.href = "/doc";
           } else {
             window.location.href = "/";
           }
@@ -1019,345 +1179,8 @@ function Auth({ allowedCategories = null }) {
     }));
   };
 
-  // Test data presets for development
-  const testDataPresets = {
-    patient: {
-      name: "Ahmed Benali",
-      email: "ahmed.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0612345678",
-      age: "35",
-      gender: "homme",
-      blood_type: "A+",
-      allergies: ["Pollens", "Acariens"],
-      chronic_diseases: ["Diabète"]
-    },
-    medecin: {
-      name: "Dr. Fatima Alami",
-      email: "fatima.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0623456789",
-      specialty: ["Dermatologie"],
-      experience_years: "10",
-      horaire_start: "08:00",
-      horaire_end: "18:00",
-      adresse: "123 Avenue Mohammed V, Casablanca",
-      ville: "Casablanca",
-      presentation: "Cardiologue expérimenté avec 10 ans d'expérience dans le traitement des maladies cardiovasculaires.",
-      org_presentation: "Cabinet moderne équipé des dernières technologies.",
-      services_description: "Consultations cardiologiques, ECG, échographie cardiaque, suivi des patients cardiaques.",
-      additional_info: "Membre de la Société Marocaine de Cardiologie. Diplômé de la Faculté de Médecine de Rabat.",
-      diplomes: [
-        {
-          annee: "2010",
-          universite: "Faculté de Médecine et de Pharmacie de Rabat",
-          nom: "Doctorat en Médecine",
-          fichier: null
-        },
-        {
-          annee: "2013",
-          universite: "CHU Ibn Sina, Rabat",
-          nom: "Spécialité en Cardiologie",
-          fichier: null
-        },
-        {
-          annee: "2015",
-          universite: "Université Paris Descartes",
-          nom: "DU Échocardiographie",
-          fichier: null
-        }
-      ],
-      experiences: [
-        {
-          poste: "Cardiologue",
-          etablissement: "CHU Mohammed VI, Casablanca",
-          dateDebut: "2013-09-01",
-          dateFin: "2018-08-31",
-          description: "Prise en charge des patients en cardiologie interventionnelle et non-interventionnelle"
-        },
-        {
-          poste: "Cardiologue Senior",
-          etablissement: "Clinique Al Madina, Casablanca",
-          dateDebut: "2018-09-01",
-          dateFin: "2023-12-31",
-          description: "Responsable du service de cardiologie, supervision d'une équipe de 5 médecins"
-        },
-        {
-          poste: "Cardiologue Libéral",
-          etablissement: "Cabinet privé",
-          dateDebut: "2024-01-01",
-          dateFin: "",
-          description: "Consultations privées, échocardiographie, suivi des patients cardiaques"
-        }
-      ]
-    },
-    clinique: {
-      name: "Clinique Al Amal",
-      email: "contact.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0634567890",
-      nom_etablissement: "Clinique Al Amal",
-      responsable_name: "Dr. Hassan Bennani",
-      adresse: "456 Boulevard Zerktouni, Casablanca",
-      ville: "Casablanca",
-      services: ["Chirurgie générale", "Cardiologie", "Gynécologie"],
-      horaire_start: "07:00",
-      horaire_end: "22:00",
-      org_presentation: "Clinique moderne offrant des soins de qualité avec une équipe médicale expérimentée et des équipements de pointe.",
-      services_description: "Nous proposons une gamme complète de services médicaux incluant la chirurgie générale, la cardiologie, la gynécologie, et les urgences 24h/24.",
-      additional_info: "Clinique accréditée par le Ministère de la Santé. Partenariat avec les principales compagnies d'assurance. Parking gratuit disponible."
-    },
-    pharmacie: {
-      name: "Pharmacie Centrale",
-      email: "pharmacie.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0645678901",
-      nom_etablissement: "Pharmacie Centrale",
-      responsable_name: "Dr. Aicha Tazi",
-      adresse: "789 Rue des FAR, Rabat",
-      ville: "Rabat",
-      horaire_start: "08:00",
-      horaire_end: "20:00",
-      org_presentation: "Pharmacie de quartier au service de votre santé depuis 1995.",
-      services_description: "Vente de médicaments, conseils pharmaceutiques, produits de parapharmacie, matériel médical.",
-      additional_info: "Pharmacie de garde le dimanche. Livraison à domicile disponible. Conseil personnalisé."
-    },
-    labo_analyse: {
-      name: "Laboratoire BioMed",
-      email: "labo.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0656789012",
-      nom_etablissement: "Laboratoire BioMed",
-      responsable_name: "Dr. Omar Benjelloun",
-      adresse: "321 Avenue Allal Ben Abdellah, Fès",
-      ville: "Fès",
-      services: ["Analyses sanguines", "Microbiologie", "Biochimie"],
-      horaire_start: "07:00",
-      horaire_end: "19:00",
-      org_presentation: "Laboratoire d'analyses médicales équipé des technologies les plus avancées.",
-      services_description: "Analyses biologiques complètes : hématologie, biochimie, microbiologie, immunologie, hormonologie.",
-      additional_info: "Résultats disponibles en ligne. Prélèvements à domicile. Laboratoire certifié ISO 15189."
-    },
-    kine: {
-      name: "Youssef Amrani",
-      email: "youssef.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0667890123",
-      specialty: ["Kinésithérapie du sport", "Rééducation orthopédique"],
-      experience_years: "8",
-      horaire_start: "08:00",
-      horaire_end: "19:00",
-      adresse: "15 Rue Ibn Battouta, Marrakech",
-      ville: "Marrakech",
-      presentation: "Kinésithérapeute spécialisé dans la rééducation sportive et orthopédique.",
-      org_presentation: "Cabinet de kinésithérapie moderne avec équipements de pointe.",
-      services_description: "Rééducation post-traumatique, kinésithérapie du sport, massage thérapeutique, drainage lymphatique.",
-      additional_info: "Diplômé de l'IFMK de Casablanca. Formation continue en thérapie manuelle.",
-      diplomes: [
-        {
-          annee: "2016",
-          universite: "Institut de Formation en Masso-Kinésithérapie, Casablanca",
-          nom: "Diplôme d'État de Masseur-Kinésithérapeute",
-          fichier: null
-        },
-        {
-          annee: "2018",
-          universite: "Formation Continue Maroc",
-          nom: "Certification en Kinésithérapie du Sport",
-          fichier: null
-        }
-      ],
-      experiences: [
-        {
-          poste: "Kinésithérapeute",
-          etablissement: "Centre de Rééducation Atlas, Marrakech",
-          dateDebut: "2016-07-01",
-          dateFin: "2020-12-31",
-          description: "Prise en charge de patients en rééducation orthopédique et neurologique"
-        },
-        {
-          poste: "Kinésithérapeute Libéral",
-          etablissement: "Cabinet privé",
-          dateDebut: "2021-01-01",
-          dateFin: "",
-          description: "Consultations privées, rééducation sportive, suivi d'athlètes professionnels"
-        }
-      ]
-    },
-    orthophoniste: {
-      name: "Salma Benkirane",
-      email: "salma.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0678901234",
-      specialty: ["Troubles du langage", "Dyslexie", "Bégaiement"],
-      experience_years: "6",
-      horaire_start: "09:00",
-      horaire_end: "17:00",
-      adresse: "28 Avenue Hassan II, Agadir",
-      ville: "Agadir",
-      presentation: "Orthophoniste spécialisée dans les troubles du langage chez l'enfant et l'adulte.",
-      org_presentation: "Cabinet d'orthophonie adapté aux enfants avec matériel pédagogique moderne.",
-      services_description: "Bilan orthophonique, rééducation des troubles du langage, dyslexie, bégaiement, troubles de la voix.",
-      additional_info: "Formée aux méthodes Montessori. Spécialisation en troubles dys.",
-      diplomes: [
-        {
-          annee: "2018",
-          universite: "École Supérieure de Rééducation, Rabat",
-          nom: "Certificat de Capacité d'Orthophoniste",
-          fichier: null
-        },
-        {
-          annee: "2020",
-          universite: "Formation Continue",
-          nom: "Spécialisation Troubles Dys",
-          fichier: null
-        }
-      ],
-      experiences: [
-        {
-          poste: "Orthophoniste",
-          etablissement: "Centre Médico-Pédagogique, Agadir",
-          dateDebut: "2018-09-01",
-          dateFin: "2022-06-30",
-          description: "Prise en charge d'enfants avec troubles du langage et apprentissages"
-        },
-        {
-          poste: "Orthophoniste Libérale",
-          etablissement: "Cabinet privé",
-          dateDebut: "2022-07-01",
-          dateFin: "",
-          description: "Consultations privées, bilans orthophoniques, rééducation individuelle"
-        }
-      ]
-    },
-    psychologue: {
-      name: "Karim El Fassi",
-      email: "karim.test@example.com",
-      password: "TestPass123!",
-      password_confirmation: "TestPass123!",
-      phone: "0689012345",
-      specialty: ["Psychologie clinique", "Thérapie cognitive", "Psychologie de l'enfant"],
-      experience_years: "12",
-      horaire_start: "10:00",
-      horaire_end: "20:00",
-      adresse: "42 Boulevard Mohammed V, Tanger",
-      ville: "Tanger",
-      presentation: "Psychologue clinicien spécialisé en thérapie cognitive et comportementale.",
-      org_presentation: "Cabinet de psychologie offrant un environnement bienveillant et confidentiel.",
-      services_description: "Thérapie individuelle, thérapie de couple, psychologie de l'enfant, gestion du stress et de l'anxiété.",
-      additional_info: "Membre de l'Ordre des Psychologues du Maroc. Formation en TCC et EMDR.",
-      diplomes: [
-        {
-          annee: "2012",
-          universite: "Faculté des Lettres et Sciences Humaines, Rabat",
-          nom: "Master en Psychologie Clinique",
-          fichier: null
-        },
-        {
-          annee: "2015",
-          universite: "Institut de Formation TCC, Paris",
-          nom: "Certification en Thérapie Cognitive et Comportementale",
-          fichier: null
-        },
-        {
-          annee: "2019",
-          universite: "Formation EMDR Europe",
-          nom: "Certification EMDR Niveau 1 et 2",
-          fichier: null
-        }
-      ],
-      experiences: [
-        {
-          poste: "Psychologue Clinicien",
-          etablissement: "Hôpital Psychiatrique, Salé",
-          dateDebut: "2012-10-01",
-          dateFin: "2017-08-31",
-          description: "Prise en charge de patients en psychiatrie adulte et adolescent"
-        },
-        {
-          poste: "Psychologue",
-          etablissement: "Centre Médico-Psychologique, Tanger",
-          dateDebut: "2017-09-01",
-          dateFin: "2021-12-31",
-          description: "Consultations externes, thérapies individuelles et de groupe"
-        },
-        {
-          poste: "Psychologue Libéral",
-          etablissement: "Cabinet privé",
-          dateDebut: "2022-01-01",
-          dateFin: "",
-          description: "Thérapie individuelle et de couple, supervision de stagiaires"
-        }
-      ]
-    }
-  };
 
-  // Auto-fill test data function
-  const fillTestData = () => {
-    let preset = {};
-    
-    // If we're on the initial registration step, fill basic auth data
-    if (step === "login" && tab === "register") {
-      preset = {
-        email: "test@example.com",
-        password: "TestPass123!",
-        password_confirmation: "TestPass123!",
-        phone: "0612345678"
-      };
-    } else {
-      // Profile step - fill based on category/role
-      if (selectedCategory === "particulier") {
-        preset = testDataPresets.patient;
-      } else if (selectedCategory === "professionnel_sante") {
-        if (selectedRole?.name === "medecin") {
-          preset = testDataPresets.medecin;
-        } else if (selectedRole?.name === "kine") {
-          preset = testDataPresets.kine;
-        } else if (selectedRole?.name === "orthophoniste") {
-          preset = testDataPresets.orthophoniste;
-        } else if (selectedRole?.name === "psychologue") {
-          preset = testDataPresets.psychologue;
-        } else {
-          preset = testDataPresets.medecin; // Default
-        }
-      } else if (selectedCategory === "organisation") {
-        if (selectedRole?.name === "clinique") {
-          preset = testDataPresets.clinique;
-        } else if (selectedRole?.name === "pharmacie") {
-          preset = testDataPresets.pharmacie;
-        } else if (selectedRole?.name === "labo_analyse") {
-          preset = testDataPresets.labo_analyse;
-        } else {
-          // Default organization preset
-          preset = testDataPresets.clinique;
-        }
-      }
-    }
 
-    console.log("=== FILLING TEST DATA ===");
-    console.log("Step:", step);
-    console.log("Tab:", tab);
-    console.log("Selected Category:", selectedCategory);
-    console.log("Selected Role:", selectedRole?.name);
-    console.log("Preset data:", preset);
-    console.log("=== END TEST DATA ===");
-
-    setRegisterForm(prev => ({
-      ...prev,
-      ...preset
-    }));
-
-    toast.success("Données de test remplies automatiquement!", {
-      icon: <BsCheckCircleFill className="text-green-500" />,
-    });
-  };
 
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-white to-purple-50">
@@ -1622,22 +1445,6 @@ function Auth({ allowedCategories = null }) {
                     )}
                   </div>
                   
-                  {/* Development Test Data Button for Registration */}
-                  {isDevelopment && (
-                    <div className="pt-2 animate-in slide-in-from-bottom-4 duration-500 delay-1000">
-                      <button
-                        type="button"
-                        onClick={fillTestData}
-                        className="w-full py-2 mb-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-medium rounded-xl hover:from-yellow-600 hover:to-orange-600 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-[1.01]"
-                      >
-                        <span className="flex items-center justify-center">
-                          <AiOutlineFileText className="mr-2" />
-                          🚀 Remplir données de test
-                        </span>
-                      </button>
-                    </div>
-                  )}
-
                   <div className="space-y-3">
                     <label className="block text-sm font-medium text-gray-700">
                       Qu'est-ce qui vous décrit le mieux ?
@@ -3478,178 +3285,88 @@ function Auth({ allowedCategories = null }) {
                       </div>
                     </div>
 
-                    {/* Horaires de travail - Range Slider */}
-                    <div className="mt-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-3">
+                    {/* Horaires de travail - Dropdown Selectors */}
+                    <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                      <h3 className="text-lg font-semibold text-purple-700 mb-4">
                         Horaires d'ouverture
-                      </label>
-                      
-                      {/* Time Range Slider */}
-                      <div className="px-4 py-6 bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl">
+                      </h3>
+                      <div className="space-y-4">
                         <div className="relative">
-                          {/* Hour markers */}
-                          <div className="flex justify-between text-xs text-gray-500 mb-2">
-                            <span>00:00</span>
-                            <span>04:00</span>
-                            <span>08:00</span>
-                            <span>12:00</span>
-                            <span>16:00</span>
-                            <span>20:00</span>
-                            <span>23:59</span>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Heure d'ouverture
+                              </label>
+                              <select
+                                name="horaire_start"
+                                value={registerForm.horaire_start || "08:00"}
+                                onChange={handleChange}
+                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                              >
+                                <option value="06:00">06:00</option>
+                                <option value="06:30">06:30</option>
+                                <option value="07:00">07:00</option>
+                                <option value="07:30">07:30</option>
+                                <option value="08:00">08:00</option>
+                                <option value="08:30">08:30</option>
+                                <option value="09:00">09:00</option>
+                                <option value="09:30">09:30</option>
+                                <option value="10:00">10:00</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Heure de fermeture
+                              </label>
+                              <select
+                                name="horaire_end"
+                                value={registerForm.horaire_end || "18:00"}
+                                onChange={handleChange}
+                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                              >
+                                <option value="16:00">16:00</option>
+                                <option value="16:30">16:30</option>
+                                <option value="17:00">17:00</option>
+                                <option value="17:30">17:30</option>
+                                <option value="18:00">18:00</option>
+                                <option value="18:30">18:30</option>
+                                <option value="19:00">19:00</option>
+                                <option value="19:30">19:30</option>
+                                <option value="20:00">20:00</option>
+                                <option value="20:30">20:30</option>
+                                <option value="21:00">21:00</option>
+                                <option value="21:30">21:30</option>
+                                <option value="22:00">22:00</option>
+                              </select>
+                            </div>
                           </div>
-                          
-                          {/* Range slider track */}
-                          <div className="relative h-3 bg-gray-200 rounded-full mb-4">
-                            <div 
-                              className="absolute h-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full"
-                              style={{
-                                left: `${(parseInt(registerForm.horaire_start?.split(':')[0] || '8') / 24) * 100}%`,
-                                width: `${((parseInt(registerForm.horaire_end?.split(':')[0] || '18') - parseInt(registerForm.horaire_start?.split(':')[0] || '8')) / 24) * 100}%`
-                              }}
-                            />
-                            
-                            {/* Start time handle */}
-                            <div 
-                              className="absolute w-6 h-6 bg-purple-600 border-3 border-white rounded-full shadow-lg cursor-grab active:cursor-grabbing transform -translate-y-1.5 hover:scale-110 transition-transform"
-                              style={{
-                                left: `calc(${(parseInt(registerForm.horaire_start?.split(':')[0] || '8') / 24) * 100}% - 12px)`
-                              }}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                const trackElement = e.currentTarget.parentElement;
-                                const handleMouseMove = (moveEvent) => {
-                                  const rect = trackElement.getBoundingClientRect();
-                                  const x = moveEvent.clientX - rect.left;
-                                  const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
-                                  const hour = Math.round((percentage / 100) * 24);
-                                  const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                  setRegisterForm((prev) => ({
-                                    ...prev,
-                                    horaire_start: timeString,
-                                    horaire_end: parseInt(prev.horaire_end?.split(':')[0] || '18') <= hour 
-                                      ? `${Math.min(23, hour + 1).toString().padStart(2, '0')}:00` 
-                                      : prev.horaire_end
-                                  }));
-                                };
-                                const handleMouseUp = () => {
-                                  document.removeEventListener('mousemove', handleMouseMove);
-                                  document.removeEventListener('mouseup', handleMouseUp);
-                                };
-                                document.addEventListener('mousemove', handleMouseMove);
-                                document.addEventListener('mouseup', handleMouseUp);
-                              }}
-                            />
-                            
-                            {/* End time handle */}
-                            <div 
-                              className="absolute w-6 h-6 bg-pink-600 border-3 border-white rounded-full shadow-lg cursor-grab active:cursor-grabbing transform -translate-y-1.5 hover:scale-110 transition-transform"
-                              style={{
-                                left: `calc(${(parseInt(registerForm.horaire_end?.split(':')[0] || '18') / 24) * 100}% - 12px)`
-                              }}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                const trackElement = e.currentTarget.parentElement;
-                                const handleMouseMove = (moveEvent) => {
-                                  const rect = trackElement.getBoundingClientRect();
-                                  const x = moveEvent.clientX - rect.left;
-                                  const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
-                                  const hour = Math.round((percentage / 100) * 24);
-                                  const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                                  setRegisterForm((prev) => ({
-                                    ...prev,
-                                    horaire_end: timeString,
-                                    horaire_start: parseInt(prev.horaire_start?.split(':')[0] || '8') >= hour 
-                                      ? `${Math.max(0, hour - 1).toString().padStart(2, '0')}:00` 
-                                      : prev.horaire_start
-                                  }));
-                                };
-                                const handleMouseUp = () => {
-                                  document.removeEventListener('mousemove', handleMouseMove);
-                                  document.removeEventListener('mouseup', handleMouseUp);
-                                };
-                                document.addEventListener('mousemove', handleMouseMove);
-                                document.addEventListener('mouseup', handleMouseUp);
-                              }}
-                            />
-                          </div>
-                          
-                          {/* Hidden range inputs for fallback */}
-                          <input
-                            type="range"
-                            min="0"
-                            max="23"
-                            value={parseInt(registerForm.horaire_start?.split(':')[0] || '8')}
-                            onChange={(e) => {
-                              const hour = parseInt(e.target.value);
-                              const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                              setRegisterForm((prev) => ({
-                                ...prev,
-                                horaire_start: timeString,
-                                horaire_end: parseInt(prev.horaire_end?.split(':')[0] || '18') <= hour 
-                                  ? `${Math.min(23, hour + 1).toString().padStart(2, '0')}:00` 
-                                  : prev.horaire_end
-                              }));
-                            }}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          />
-                          
-                          <input
-                            type="range"
-                            min="1"
-                            max="23"
-                            value={parseInt(registerForm.horaire_end?.split(':')[0] || '18')}
-                            onChange={(e) => {
-                              const hour = parseInt(e.target.value);
-                              const timeString = `${hour.toString().padStart(2, '0')}:00`;
-                              setRegisterForm((prev) => ({
-                                ...prev,
-                                horaire_end: timeString,
-                                horaire_start: parseInt(prev.horaire_start?.split(':')[0] || '8') >= hour 
-                                  ? `${Math.max(0, hour - 1).toString().padStart(2, '0')}:00` 
-                                  : prev.horaire_start
-                              }));
-                            }}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          />
-                        </div>
-                        
-                        {/* Selected time display */}
-                        <div className="flex items-center justify-center space-x-4 mt-4">
-                          <div className="flex items-center space-x-2 bg-white px-4 py-2 rounded-lg shadow-sm">
-                            <MdAccessTime className="text-purple-500" />
-                            <span className="font-medium text-gray-700">
-                              {registerForm.horaire_start || '08:00'}
-                            </span>
-                          </div>
-                          <div className="text-gray-400">à</div>
-                          <div className="flex items-center space-x-2 bg-white px-4 py-2 rounded-lg shadow-sm">
-                            <MdAccessTime className="text-pink-500" />
-                            <span className="font-medium text-gray-700">
-                              {registerForm.horaire_end || '18:00'}
-                            </span>
+                          <div className="flex items-center justify-center mt-4 p-4 bg-purple-50 rounded-lg">
+                            <div className="text-center">
+                              <p className="text-sm text-purple-600">Ouverture</p>
+                              <p className="text-lg font-bold text-purple-800">
+                                {registerForm.horaire_start || '08:00'}
+                              </p>
+                            </div>
+                            <div className="text-purple-400 mx-4">→</div>
+                            <div className="text-center">
+                              <p className="text-sm text-purple-600">Fermeture</p>
+                              <p className="text-lg font-bold text-purple-800">
+                                {registerForm.horaire_end || '18:00'}
+                              </p>
+                            </div>
                           </div>
                         </div>
                       </div>
+                      {formErrors.horaire_start && (
+                        <p className="mt-1 text-xs text-red-600">
+                          {formErrors.horaire_start}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Development Test Data Button */}
-              {isDevelopment && (step === "profile" || (step === "login" && tab === "register")) && (
-                <div className="pt-2 animate-in slide-in-from-bottom-4 duration-500 delay-1000">
-                  <button
-                    type="button"
-                    onClick={fillTestData}
-                    className="w-full py-2 mb-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-medium rounded-xl hover:from-yellow-600 hover:to-orange-600 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-[1.01]"
-                  >
-                    <span className="flex items-center justify-center">
-                      <AiOutlineFileText className="mr-2" />
-                      🚀 Remplir données de test
-                    </span>
-                  </button>
-                </div>
-              )}
 
               {/* Submit button */}
               <div className="pt-2 sm:pt-4 animate-in slide-in-from-bottom-4 duration-500 delay-1200">
