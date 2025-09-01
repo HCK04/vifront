@@ -29,20 +29,19 @@ const CitySearchResults = () => {
   // Local state for form inputs
   const [searchQuery, setSearchQuery] = useState(urlSearchQuery);
   const [selectedSpecialty, setSelectedSpecialty] = useState(urlSelectedSpecialty);
+  const [selectedDistance, setSelectedDistance] = useState('all');
 
   const specialties = [
-    { value: 'all', label: 'Tous les professionnels' },
-    // Professionnels de santé (from Auth.jsx)
-    { value: 'medecin', label: 'Médecin' },
-    { value: 'kine', label: 'Kinésithérapeute' },
-    { value: 'orthophoniste', label: 'Orthophoniste' },
-    { value: 'psychologue', label: 'Psychologue' },
-    // Organisations (from Auth.jsx)
-    { value: 'clinique', label: 'Clinique' },
-    { value: 'pharmacie', label: 'Pharmacie' },
-    { value: 'parapharmacie', label: 'Parapharmacie' },
-    { value: 'labo_analyse', label: 'Laboratoire d\'analyses' },
-    { value: 'centre_radiologie', label: 'Centre de radiologie' }
+    'Tous les professionnels',
+    'Médecin',
+    'Kinésithérapeute',
+    'Orthophoniste',
+    'Psychologue',
+    'Clinique',
+    'Pharmacie',
+    'Parapharmacie',
+    'Laboratoire d\'analyses',
+    'Centre de radiologie'
   ];
 
   // Check if user is logged in patient
@@ -50,45 +49,26 @@ const CitySearchResults = () => {
     const token = localStorage.getItem('token');
     const userData = localStorage.getItem('user');
     
-    console.log('Auth check - token:', !!token);
-    console.log('Auth check - userData:', userData);
     
     if (token && userData) {
       try {
         const parsedUser = JSON.parse(userData);
-        console.log('Parsed user:', parsedUser);
-        console.log('User role fields:', {
-          role: parsedUser.role,
-          role_name: parsedUser.role_name,
-          role_id: parsedUser.role_id,
-          selectedRole: parsedUser.selectedRole,
-          type: parsedUser.type,
-          userType: parsedUser.userType
-        });
         
-        // Log all user properties to find role-related fields
-        console.log('All user properties:', Object.keys(parsedUser));
-        console.log('Full user object for analysis:', parsedUser);
         
         const userRole = parsedUser.role || parsedUser.role_name || '';
-        console.log('Detected user role:', userRole);
         
         // Check if user is a patient by checking patient_profiles table via API
         const checkPatientStatus = async () => {
           try {
             const response = await api.get(`/patient-profiles/${parsedUser.id}`);
             if (response.data) {
-              console.log('User found in patient_profiles table:', response.data);
               setUser(parsedUser);
               setIsPatient(true);
             } else {
-              console.log('User not found in patient_profiles table');
             }
           } catch (error) {
-            console.log('Error checking patient status:', error);
             // Fallback: if user_id exists and no role fields are defined, assume patient
             if (parsedUser.id && !parsedUser.role_id && !parsedUser.role && !parsedUser.role_name) {
-              console.log('Fallback: treating user as patient due to undefined role fields');
               setUser(parsedUser);
               setIsPatient(true);
             }
@@ -97,10 +77,8 @@ const CitySearchResults = () => {
         
         checkPatientStatus();
       } catch (error) {
-        console.log('Error parsing user data:', error);
       }
     } else {
-      console.log('No token or user data found');
     }
   }, []);
 
@@ -127,19 +105,6 @@ const CitySearchResults = () => {
         const allUsers = Array.isArray(response.data?.data) ? response.data.data : 
                         Array.isArray(response.data) ? response.data : [];
         
-        console.log('API Response:', response.data);
-        console.log('AllUsers type:', typeof allUsers, 'isArray:', Array.isArray(allUsers));
-        console.log('Search city:', city);
-        console.log('All users from API:', allUsers.length);
-        console.log('Users with ville:', allUsers.map(user => ({ 
-          id: user.id, 
-          name: user.name || (user.prenom + ' ' + user.nom), 
-          ville: user.ville, 
-          role: user.role?.name,
-          roleId: user.role_id,
-          kineProfile: user.kineProfile?.ville || user.kine_profile?.ville || 'No kine profile ville',
-          medecinProfile: user.medecinProfile?.ville || user.medecin_profile?.ville || 'No medecin profile ville'
-        })));
         
         // Filter users based on city/proximity and search criteria
         const filteredUsers = allUsers.filter(user => {
@@ -150,7 +115,6 @@ const CitySearchResults = () => {
           const isValidProfessional = roleId >= 2 && roleId <= 10;
           
           if (!isValidProfessional) {
-            console.log(`Excluding user ${user.name || user.prenom + ' ' + user.nom}: roleId=${roleId} (not in range 2-10)`);
             return false;
           }
           
@@ -192,7 +156,6 @@ const CitySearchResults = () => {
             } else {
               locationMatch = false;
             }
-            console.log(`City match for ${user.prenom || user.name} ${user.nom || ''}: userCity="${userCity}" (sources: user.ville="${userCityFromUser}", profiles.ville="${userCityFromMedecinProfile || userCityFromKineProfile || userCityFromOrthophonisteProfile || userCityFromPsychologueProfile || 'none'}", adresse="${userCityFromAddress}"), searchCity="${city}", match=${locationMatch}`);
           }
           
           // Filter by search query if provided - enhanced to search in profile data
@@ -222,7 +185,8 @@ const CitySearchResults = () => {
           
           // Filter by specialty if provided - enhanced to check role and profile data
           let specialtyMatch = true;
-          if (urlSelectedSpecialty && urlSelectedSpecialty !== 'all') {
+          const currentSpecialty = selectedSpecialty || urlSelectedSpecialty;
+          if (currentSpecialty && currentSpecialty !== 'all' && currentSpecialty !== 'Tous les professionnels') {
             let userSpecialty = user.specialite || user.specialty || '';
             // Handle array specialty
             if (Array.isArray(userSpecialty)) {
@@ -241,17 +205,41 @@ const CitySearchResults = () => {
               } else if (typeof profileSpec === 'string') {
                 profileSpec = profileSpec.toLowerCase();
               }
-              profileSpecialtyMatch = profileSpec.includes(urlSelectedSpecialty.replace('-', ' '));
+              profileSpecialtyMatch = profileSpec.includes(currentSpecialty.replace('-', ' '));
             }
             
-            specialtyMatch = userSpecialty.includes(urlSelectedSpecialty.replace('-', ' ')) || 
-                           userRole.includes(urlSelectedSpecialty.replace('-', ' ')) ||
+            const searchTerm = currentSpecialty.toLowerCase().replace('-', ' ');
+            
+            // Map dropdown values to role names for better matching
+            let roleToMatch = '';
+            if (currentSpecialty === 'Kinésithérapeute') {
+              roleToMatch = 'kine';
+            } else if (currentSpecialty === 'Médecin') {
+              roleToMatch = 'medecin';
+            } else if (currentSpecialty === 'Orthophoniste') {
+              roleToMatch = 'orthophoniste';
+            } else if (currentSpecialty === 'Psychologue') {
+              roleToMatch = 'psychologue';
+            } else if (currentSpecialty === 'Clinique') {
+              roleToMatch = 'clinique';
+            } else if (currentSpecialty === 'Pharmacie') {
+              roleToMatch = 'pharmacie';
+            } else if (currentSpecialty === 'Parapharmacie') {
+              roleToMatch = 'parapharmacie';
+            } else if (currentSpecialty === 'Laboratoire d\'analyses') {
+              roleToMatch = 'labo_analyse';
+            } else if (currentSpecialty === 'Centre de radiologie') {
+              roleToMatch = 'centre_radiologie';
+            }
+            
+            specialtyMatch = userSpecialty.includes(searchTerm) || 
+                           userRole.includes(searchTerm) ||
+                           userRole === roleToMatch ||
                            profileSpecialtyMatch;
           }
           
           const finalMatch = locationMatch && searchMatch && specialtyMatch;
           if (!finalMatch) {
-            console.log(`Filtered out ${user.name || user.prenom + ' ' + user.nom}: locationMatch=${locationMatch}, searchMatch=${searchMatch}, specialtyMatch=${specialtyMatch}`);
           }
           
           return finalMatch;
@@ -260,10 +248,8 @@ const CitySearchResults = () => {
         // Show ALL professional profiles - no separation needed
         const allProfessionals = filteredUsers;
         
-        console.log(`Filtered users: ${filteredUsers.length}, All Professionals: ${allProfessionals.length}`);
         
         // Store all professionals in doctors state for display
-        console.log('Setting doctors state with:', allProfessionals.length, 'professionals');
         setDoctors(allProfessionals);
         setEstablishments([]); // Not using separate establishments anymore
         setTotalResults(allProfessionals.length);
@@ -279,7 +265,7 @@ const CitySearchResults = () => {
     };
     
     fetchResults();
-  }, [city, urlSearchQuery, urlSelectedSpecialty]);
+  }, [city, urlSearchQuery, urlSelectedSpecialty, selectedSpecialty]);
 
   // Get paginated results - now just using doctors array which contains all professionals
   const getAllResults = () => doctors;
@@ -289,14 +275,6 @@ const CitySearchResults = () => {
   );
   const totalPages = Math.ceil(doctors.length / resultsPerPage);
   
-  console.log('Pagination debug:', {
-    totalDoctors: doctors.length,
-    totalResults: totalResults,
-    currentPage: currentPage,
-    resultsPerPage: resultsPerPage,
-    paginatedResultsLength: paginatedResults.length,
-    totalPages: totalPages
-  });
 
   // Format user data for display
   const formatUserForDisplay = (user) => {
@@ -412,15 +390,6 @@ return (
             >
               Accueil
             </button>
-            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
-              Spécialités
-            </a>
-            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
-              Établissements
-            </a>
-            <a href="#" className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors">
-              Aide
-            </a>
           </nav>
           
           {/* Desktop Auth Buttons / Patient Dashboard */}
@@ -449,7 +418,7 @@ return (
                   onClick={() => navigate('/practitioner-connect')}
                   className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
                 >
-                  Vous êtes un praticien ?
+                  Vous êtes praticien ?
                 </button>
                 <button 
                   onClick={() => navigate('/patient-auth')}
@@ -470,7 +439,7 @@ return (
               <FaArrowLeft className="h-4 w-4" />
               <span className="font-medium text-sm">Retour</span>
             </button>
-          </div>
+          </div>  
         </div>
       </div>
     </header>
@@ -484,57 +453,100 @@ return (
               Professionnels de santé à {city}
             </h1>
             <p className="text-sm text-gray-600">
-              {totalResults} résultats
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="relative">
+                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-3 w-3" />
+                    <input
+                      type="text"
+                      placeholder="Rechercher..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                  </div>
+                  
+                  <button
+                    onClick={handleSearch}
+                    className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                  >
+                    Rechercher
+                  </button>
+                </div>
+              </div>
             </p>
-          </div>
-          
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-3 w-3" />
-              <input
-                type="text"
-                placeholder="Rechercher..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-              />
-            </div>
-            
-            <button
-              onClick={handleSearch}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
-            >
-              Rechercher
-            </button>
           </div>
         </div>
       </div>
     </div>
 
-    {/* Simple Filters */}
-    <div className="bg-blue-50 border-b border-blue-100 py-3">
+    {/* Search & Filter Section */}
+    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100 py-6">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <select
-              value={selectedSpecialty}
-              onChange={handleSpecialtyChange}
-              className="border border-gray-300 rounded-md px-3 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-            >
-              {specialties.map(specialty => (
-                <option key={specialty.value} value={specialty.value}>
-                  {specialty.label}
-                </option>
-              ))}
-            </select>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            {/* Search Input */}
+            <div className="flex-1 max-w-md">
+              <div className="relative">
+                <FaSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <input
+                  type="text"
+                  placeholder="Rechercher un professionnel..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                />
+              </div>
+            </div>
             
+            {/* Specialty Filter */}
+            <div className="flex items-center gap-4">
+              <div className="relative">
+                <select
+                  value={selectedSpecialty}
+                  onChange={(e) => setSelectedSpecialty(e.target.value)}
+                  className="appearance-none bg-white px-4 py-3 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 cursor-pointer"
+                >
+                  <option value="all">Toutes les spécialités</option>
+                  {specialties.slice(1).map(specialty => (
+                    <option key={specialty} value={specialty}>
+                      {specialty}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                  <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
+              
+              <button
+                onClick={handleSearch}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg text-sm font-medium transition-all duration-200 shadow-sm hover:shadow-md flex items-center gap-2"
+              >
+                <FaSearch className="h-4 w-4" />
+                Rechercher
+              </button>
+            </div>
           </div>
           
-          <select className="border border-gray-300 rounded-md px-3 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
-            <option>Pertinence</option>
-            <option>Distance</option>
-            <option>Disponibilité</option>
-          </select>
+          {/* Results Count */}
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="flex items-center justify-between text-sm">
+              <div className="text-gray-600">
+                <span className="font-medium text-blue-600">{totalResults}</span> professionnel{totalResults !== 1 ? 's' : ''} trouvé{totalResults !== 1 ? 's' : ''}
+                {city && city !== 'undefined' && (
+                  <span className="ml-2">à <span className="font-medium">{city}</span></span>
+                )}
+              </div>
+              {selectedSpecialty && selectedSpecialty !== 'all' && (
+                <div className="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full">
+                  Filtré par: {selectedSpecialty}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -553,17 +565,15 @@ return (
           </div>
         ) : paginatedResults.length > 0 ? (
           <div className="space-y-4">
-            {console.log('Rendering paginatedResults:', paginatedResults.length, 'users')}
             {paginatedResults.map((user, index) => {
-              console.log(`Rendering user ${index + 1}:`, user.id, user.name);
               const formattedUser = formatUserForDisplay(user);
               return (
                 <div 
                   key={user.id} 
                   onClick={() => navigate(`/recherche/profil/${user.id}`)}
-                  className="bg-white border border-gray-200 p-3 hover:shadow-sm hover:bg-gray-50 transition-all cursor-pointer"
+                  className="bg-white border border-gray-200 p-3 hover:shadow-sm hover:bg-gray-50 transition-all cursor-pointer rounded-lg"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-4">
                     {/* Left Section - Doctor Info */}
                     <div className="flex items-start gap-3 flex-1">
                       {/* Doctor Avatar - Small */}
@@ -599,8 +609,7 @@ return (
                               }
                             }
                             return specialty;
-                          })()
-                          }
+                          })()}
                         </div>
                         
                         {/* Address - Smaller */}
@@ -623,25 +632,37 @@ return (
                             <div className="text-xs text-gray-600 mb-2">
                               {horaireStart} - {horaireEnd}
                             </div>
-                            {/* Hide RDV button for pharmacies and parapharmacies */}
-                            {!['pharmacie', 'parapharmacie'].includes(user.role_name) && (
+                            <div className="flex flex-col space-y-2">
+                              {/* Voir profil button */}
                               <button
-                                className="bg-blue-600 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-700 transition-colors"
+                                className="w-full bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200 transition-colors border border-gray-300"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  navigate(`/rendez-vous/${user.id}`);
+                                  navigate(`/recherche/profil/${user.id}`);
                                 }}
                               >
-                                Prendre RDV
+                                Voir profil
                               </button>
-                            )}
+                              {/* Hide RDV button for pharmacies and parapharmacies */}
+                              {!['pharmacie', 'parapharmacie'].includes(user.role_name) && (
+                                <button
+                                  className="w-full bg-blue-600 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-700 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigate(`/rendez-vous/${user.id}`);
+                                  }}
+                                >
+                                  Prendre RDV
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
-                      })()
-                    }
+                      })()}
                     </div>
                   </div>
-                </div>);
+                </div>
+              );
             })}
           </div>
         ) : (

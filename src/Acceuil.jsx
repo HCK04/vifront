@@ -31,13 +31,12 @@ import {
   FaChevronDown,
   FaClock,
   FaTachometerAlt,
+  FaLocationArrow,
 } from "react-icons/fa";
 
 // Smooth scroll helpers
 const scrollToServices = () =>
   document.getElementById("services")?.scrollIntoView({ behavior: "smooth" });
-const scrollToTarifs = () =>
-  document.getElementById("tarifs")?.scrollIntoView({ behavior: "smooth" });
 const scrollToHowItWorks = () =>
   document.getElementById("howItWorks")?.scrollIntoView({ behavior: "smooth" });
 const scrollToContact = () =>
@@ -432,21 +431,12 @@ function Acceuil() {
     const token = localStorage.getItem('token');
     const userData = localStorage.getItem('user');
     
-    console.log('Auth check - token:', !!token);
-    console.log('Auth check - userData:', userData);
     
     if (token && userData) {
       try {
         const parsedUser = JSON.parse(userData);
-        console.log('Parsed user:', parsedUser);
-        console.log('User role fields:', {
-          role: parsedUser.role,
-          role_name: parsedUser.role_name,
-          role_id: parsedUser.role_id
-        });
         
         const userRole = parsedUser.role?.name || parsedUser.role_name || parsedUser.role || '';
-        console.log('Detected user role:', userRole);
         
         // Set user for all authenticated users
         setUser(parsedUser);
@@ -462,17 +452,13 @@ function Acceuil() {
             try {
               const response = await api.get(`/patient-profiles/${parsedUser.id}`);
               if (response.data) {
-                console.log('User found in patient_profiles table:', response.data);
                 setIsPatient(true);
               } else {
-                console.log('User not found in patient_profiles table');
                 setIsPatient(false);
               }
             } catch (error) {
-              console.log('Error checking patient status:', error);
               // Fallback: if user_id exists and no role fields are defined, assume patient
               if (parsedUser.id && !parsedUser.role_id && !parsedUser.role && !parsedUser.role_name) {
-                console.log('Fallback: treating user as patient due to undefined role fields');
                 setIsPatient(true);
               }
             }
@@ -481,10 +467,8 @@ function Acceuil() {
           checkPatientStatus();
         }
       } catch (error) {
-        console.log('Error parsing user data:', error);
       }
     } else {
-      console.log('No token or user data found');
     }
   }, []);
 
@@ -501,19 +485,13 @@ function Acceuil() {
           const usersRes = await api.get("/users");
           const allUsers = Array.isArray(usersRes.data?.data) ? usersRes.data.data : 
                           Array.isArray(usersRes.data) ? usersRes.data : [];
-          console.log("Raw API response status:", usersRes.status);
-          console.log("Fetched all users:", allUsers.length);
-          console.log("Sample users:", allUsers.slice(0, 3));
           
           // Log the structure of users to understand the data
           if (allUsers.length > 0) {
-            console.log("User structure:", Object.keys(allUsers[0]));
-            console.log("First user data:", allUsers[0]);
           }
           
           // Log all unique roles to see what's in the database
           const uniqueRoles = [...new Set(allUsers.map(user => user.role?.name || user.role).filter(Boolean))];
-          console.log("All roles in database:", uniqueRoles);
           
           // Also check role_id and role object structure
           const roleStructures = allUsers.slice(0, 3).map(user => ({
@@ -521,7 +499,6 @@ function Acceuil() {
             role_id: user.role_id,
             name: user.name
           }));
-          console.log("Role structures:", roleStructures);
           
           // More flexible filtering - include all users except patients and admins
           const searchableUsers = allUsers.filter(user => {
@@ -543,22 +520,17 @@ function Acceuil() {
             const shouldExclude = isPatientById || isAdminById || isPatientByName || isAdminByName;
             
             if (!shouldExclude) {
-              console.log("Including user:", user.name, "Role:", roleName, "Role ID:", roleId);
             }
             
             return !shouldExclude;
           });
           
-          console.log("Searchable users (excluding patients/admins):", searchableUsers.length);
-          console.log("Sample searchable users:", searchableUsers.slice(0, 3));
           
           // Use ALL searchable users as both medical staff and establishments
           // We'll categorize them in the search results based on their actual roles
           medicalStaff = searchableUsers;
           allEstablishments = searchableUsers;
           
-          console.log("Total searchable users set as medical staff:", medicalStaff.length);
-          console.log("Total searchable users set as establishments:", allEstablishments.length);
           
         } catch (usersError) {
           console.error("Failed to fetch /users:", usersError);
@@ -568,11 +540,8 @@ function Acceuil() {
         // Log if no data found - need to check backend endpoints
         if (medicalStaff.length === 0 && allEstablishments.length === 0) {
           console.error("No data found from any API endpoints. Check backend routes and database connection.");
-          console.log("Tried endpoints: /users, /medecins, /doctors, /organizations, /cliniques, /etablissements, /pharmacies, /hopitaux, /laboratoires");
         }
         
-        console.log("Final medical staff:", medicalStaff.length);
-        console.log("Final establishments:", allEstablishments.length);
         
         setDoctors(medicalStaff);
         setEstablishments(allEstablishments);
@@ -698,7 +667,8 @@ function Acceuil() {
   }, [searchQuery, doctors, establishments]);
 
   // Handle search functionality
-  const handleSearch = () => {
+  const handleSearch = (e) => {
+    e.preventDefault();
     // If a city is selected, navigate to city search results
     if (selectedCity || citySearchQuery) {
       const cityToSearch = selectedCity || citySearchQuery;
@@ -803,12 +773,6 @@ function Acceuil() {
               </a>
               <a
                 className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
-                onClick={scrollToTarifs}
-              >
-                Tarifs
-              </a>
-              <a
-                className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
                 onClick={scrollToHowItWorks}
               >
                 Comment ça marche
@@ -847,7 +811,7 @@ function Acceuil() {
                     to="/practitioner-connect"
                     className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
                   >
-                    Vous êtes un praticien ?
+                    Vous êtes praticien ?
                   </Link>
                   <Link
                     to="/patient-auth?sinscrire"
@@ -903,15 +867,6 @@ function Acceuil() {
                 className="px-3 py-2 rounded-lg text-gray-700 font-semibold hover:text-white hover:bg-gradient-to-r hover:from-blue-600 hover:to-green-400 transition-all duration-200 shadow-sm"
                 onClick={() => {
                   setNavOpen(false);
-                  scrollToTarifs();
-                }}
-              >
-                Tarifs
-              </a>
-              <a
-                className="px-3 py-2 rounded-lg text-gray-700 font-semibold hover:text-white hover:bg-gradient-to-r hover:from-blue-600 hover:to-green-400 transition-all duration-200 shadow-sm"
-                onClick={() => {
-                  setNavOpen(false);
                   scrollToHowItWorks();
                 }}
               >
@@ -951,18 +906,18 @@ function Acceuil() {
               ) : (
                 <>
                   <Link
-                    to="/patient-auth"
+                    to="/practitioner-connect"
                     className="mt-2 px-4 py-2 rounded-xl border border-blue-600 bg-white text-blue-600 font-semibold transition-all duration-200 shadow-sm hover:bg-blue-600 hover:text-white"
                     onClick={() => setNavOpen(false)}
                   >
-                    Se connecter
+                    Vous êtes praticien ?
                   </Link>
                   <Link
-                    to="/patient-auth?sinscrire"
+                    to="/patient-auth"
                     className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg"
                     onClick={() => setNavOpen(false)}
                   >
-                    S'inscrire
+                    Portail Patient
                   </Link>
                 </>
               )}
@@ -972,7 +927,7 @@ function Acceuil() {
       </header>
       <div className="min-h-screen bg-gray-50">
         {/* Hero Section */}
-        <section className="relative bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800 text-white overflow-hidden" style={{paddingTop: '33px', paddingBottom: '52px'}}>
+                <section className="relative bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800 text-white min-h-screen flex items-start justify-center" style={{paddingTop: '120px'}}>
           {/* Background Pattern */}
           <div className="absolute inset-0 opacity-10">
             <div className="absolute top-0 left-0 w-full h-full" style={{
@@ -981,47 +936,50 @@ function Acceuil() {
           </div>
           
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-6">
-              <span className="inline-flex items-center bg-white/20 backdrop-blur-sm text-white px-3 py-1.5 rounded-full mb-3 font-semibold text-sm">
-                <FaStar className="h-3 w-3 mr-2" />
+            <div className="text-center mb-8">
+              <span className="inline-flex items-center bg-white/20 backdrop-blur-sm text-white px-4 py-2 rounded-full mb-6 font-semibold text-base">
+                <FaStar className="h-4 w-4 mr-2" />
                 Plateforme médicale N°1 au Maroc
               </span>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-3 leading-tight">
+              <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold mb-6 leading-tight">
                 Trouvez votre médecin et
                 <br className="hidden sm:block" />
-                <span className="text-blue-200">prenez rendez-vous</span>
+                <span className="text-blue-200"> prenez rendez-vous</span>
               </h1>
-              <p className="text-base text-blue-100 mb-4 max-w-2xl mx-auto">
-                Plus de 350 médecins disponibles. Consultation en ligne ou en cabinet.
+              <p className="text-xl text-blue-100 mb-8 max-w-3xl mx-auto">
+                Votre Santé, Notre Priorité
               </p>
             </div>
 
             {/* Search Section */}
-            <div className="max-w-4xl mx-auto">
-              <div className="bg-white rounded-3xl shadow-2xl p-6 sm:p-8 border border-gray-100">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="max-w-5xl mx-auto px-4">
+              <form onSubmit={handleSearch} className="relative">
+                <div className="bg-white rounded-2xl sm:rounded-full shadow-xl p-3 sm:p-2 sm:pl-4 sm:pr-2 border border-gray-100 flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-2 focus-within:ring-2 focus-within:ring-blue-500">
                   {/* Search Input */}
-                  <div className="md:col-span-2 relative search-container">
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-blue-50 rounded-full p-2">
-                        <FaSearch className="text-blue-600 h-4 w-4" />
+                  <div className="relative flex-1 min-w-0 md:min-w-[200px] search-container">
+                    <div className="relative flex items-center">
+                      <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
+                        <FaSearch className="h-5 w-5" />
                       </div>
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         onFocus={() => setShowSearchSuggestions(true)}
-                        placeholder="Rechercher un médecin, spécialité ou établissement..."
-                        className="w-full pl-16 pr-4 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-0 focus:border-blue-500 text-lg bg-gray-50 focus:bg-white transition-all duration-200"
+                        placeholder="Médecin, spécialité, établissement..."
+                        aria-label="Recherche (médecin, spécialité, établissement)"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        className="w-full pl-10 pr-4 py-3 sm:py-3 min-h-[48px] sm:min-h-[44px] border-none rounded-2xl sm:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-base"
                       />
                     </div>
-                    
                     {showSearchSuggestions && searchSuggestions.length > 0 && (
-                      <div className="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1 max-h-80 overflow-y-auto">
+                      <div className="absolute top-full left-0 right-0 sm:w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1 max-h-72 overflow-y-auto" style={{zIndex: 100}}>
                         {searchSuggestions.slice(0, 8).map((suggestion, index) => (
                           <div
                             key={index}
-                            className="p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-center gap-3"
+                            className="p-4 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-center gap-3 min-h-[60px]"
                             onClick={() => {
                               if (suggestion.id) {
                                 navigate(`/recherche/profil/${suggestion.id}`);
@@ -1032,19 +990,19 @@ function Acceuil() {
                             }}
                           >
                             <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
-                              <suggestion.type className="h-5 w-5 text-blue-600" />
+                              <FaUserMd className="h-5 w-5 text-blue-600" />
                             </div>
-                            <div className="flex-grow">
-                              <div className="font-medium text-gray-900">{suggestion.name}</div>
-                              <div className="text-sm text-gray-500">{suggestion.specialty}</div>
+                            <div className="flex-grow min-w-0">
+                              <div className="font-medium text-gray-900 truncate">{suggestion.name}</div>
+                              <div className="text-sm text-gray-500 truncate">{suggestion.specialty}</div>
                               {suggestion.location && (
-                                <div className="text-xs text-gray-400 flex items-center gap-1">
-                                  <FaMapMarkerAlt className="h-3 w-3" />
-                                  {suggestion.location}
+                                <div className="text-xs text-gray-400 flex items-center gap-1 truncate">
+                                  <FaMapMarkerAlt className="h-3 w-3 flex-shrink-0" />
+                                  <span className="truncate">{suggestion.location}</span>
                                 </div>
                               )}
                             </div>
-                            <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full">
+                            <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full flex-shrink-0">
                               {suggestion.category}
                             </div>
                           </div>
@@ -1052,12 +1010,15 @@ function Acceuil() {
                       </div>
                     )}
                   </div>
-                  
-                  {/* City Dropdown with Proximity Icon */}
-                  <div className="relative city-dropdown">
-                    <div className="relative">
-                      <div className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-green-50 rounded-full p-2">
-                        <FaMapMarkerAlt className="text-green-600 h-4 w-4" />
+
+                  <div className="md:hidden h-px w-full bg-gray-200 mx-2"></div>
+                  <div className="hidden md:block h-8 w-px bg-gray-200"></div>
+
+                  {/* City Dropdown */}
+                  <div className="relative flex-1 min-w-0 md:min-w-[180px] city-dropdown">
+                    <div className="relative flex items-center">
+                      <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
+                        <FaMapMarkerAlt className="h-5 w-5" />
                       </div>
                       <input
                         type="text"
@@ -1068,31 +1029,17 @@ function Acceuil() {
                         }}
                         onFocus={() => setShowCityDropdown(true)}
                         placeholder={selectedCity || "Ville"}
-                        className="w-full pl-16 pr-16 py-4 border-2 border-gray-200 rounded-2xl text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-0 focus:border-green-500 text-lg bg-gray-50 focus:bg-white transition-all duration-200"
+                        aria-label="Ville"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        className="w-full pl-10 pr-4 py-3 sm:py-3 min-h-[48px] sm:min-h-[44px] border-none rounded-2xl sm:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-base"
                       />
-                      {/* Proximity Icon Button */}
-                      <button
-                        type="button"
-                        onClick={getCurrentLocation}
-                        disabled={locationLoading}
-                        className={`absolute right-3 top-1/2 transform -translate-y-1/2 p-2 rounded-full transition-all duration-200 ${
-                          selectedCity === "Proximité" 
-                            ? "bg-blue-600 text-white" 
-                            : "bg-blue-50 hover:bg-blue-100 text-blue-600"
-                        } ${locationLoading ? "opacity-50" : ""}`}
-                        title="Rechercher à proximité"
-                      >
-                        {locationLoading ? (
-                          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                        ) : (
-                          <FaMapMarkerAlt className="h-4 w-4" />
-                        )}
-                      </button>
                     </div>
                     {showCityDropdown && (
-                      <div className="absolute top-full left-0 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1">
-                        <div 
-                          className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 text-gray-900 font-medium"
+                      <div className="absolute top-full left-0 right-0 sm:w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1" style={{ zIndex: 100, maxHeight: '220px', overflowY: 'hidden' }}>
+                        <div
+                          className="p-4 sm:p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 text-gray-900 font-medium min-h-[48px] sm:min-h-auto flex items-center"
                           onClick={() => {
                             setSelectedCity("");
                             setCitySearchQuery("");
@@ -1102,12 +1049,12 @@ function Acceuil() {
                         >
                           Toutes les villes
                         </div>
-                        <div className="max-h-48 overflow-y-scroll">
+                        <div className="overflow-y-auto" style={{ maxHeight: '144px', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }} onWheel={(e) => e.stopPropagation()}>
                           {filteredCities.length > 0 ? (
                             filteredCities.map((city, index) => (
                               <div
                                 key={index}
-                                className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 text-gray-900"
+                                className="p-4 sm:p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0 text-gray-900 min-h-[48px] sm:min-h-auto flex items-center"
                                 onClick={() => {
                                   setSelectedCity(city);
                                   setCitySearchQuery(city);
@@ -1119,7 +1066,7 @@ function Acceuil() {
                               </div>
                             ))
                           ) : (
-                            <div className="p-3 text-gray-500 text-center">
+                            <div className="p-4 sm:p-3 text-gray-500 text-center min-h-[48px] sm:min-h-auto flex items-center justify-center">
                               Aucune ville trouvée
                             </div>
                           )}
@@ -1127,125 +1074,66 @@ function Acceuil() {
                       </div>
                     )}
                   </div>
-                </div>
-                
-                <button 
-                  onClick={handleSearch}
-                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold py-4 px-8 rounded-2xl transition-all duration-200 text-lg flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
-                >
-                  <FaSearch className="h-5 w-5" />
-                  Rechercher
-                </button>
-              </div>
-            </div>
 
-            {/* Quick Actions */}
-            <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
-              <button className="bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white p-3 rounded-lg transition-all duration-200 text-center">
-                <FaCalendarAlt className="h-5 w-5 mx-auto mb-1.5" />
-                <span className="text-xs font-medium">Rendez-vous rapide</span>
-              </button>
-              <button className="bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white p-3 rounded-lg transition-all duration-200 text-center">
-                <FaClock className="h-5 w-5 mx-auto mb-1.5" />
-                <span className="text-xs font-medium">Urgences</span>
-              </button>
-              <button className="bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white p-3 rounded-lg transition-all duration-200 text-center">
-                <FaUserMd className="h-5 w-5 mx-auto mb-1.5" />
-                <span className="text-xs font-medium">Téléconsultation</span>
-              </button>
-              <button className="bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white p-3 rounded-lg transition-all duration-200 text-center">
-                <FaHospital className="h-5 w-5 mx-auto mb-1.5" />
-                <span className="text-xs font-medium">Cliniques</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Specialties Section */}
-        <section className="py-12 bg-gray-50" id="services">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                Consultez par spécialité
-              </h2>
-              <p className="text-gray-600">
-                Trouvez rapidement le spécialiste qu'il vous faut
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-              {[
-                { name: 'Médecine générale', icon: FaStethoscope, color: 'bg-blue-500' },
-                { name: 'Cardiologie', icon: FaHeart, color: 'bg-red-500' },
-                { name: 'Ophtalmologie', icon: FaEye, color: 'bg-green-500' },
-                { name: 'Dentaire', icon: FaTooth, color: 'bg-indigo-500' }
-              ].map((specialty, index) => (
-                <button
-                  key={index}
-                  className="group bg-white border border-gray-200 rounded-lg p-4 transition-all duration-200 hover:shadow-md hover:border-blue-300"
-                >
-                  <div className={`${specialty.color} w-8 h-8 rounded-lg flex items-center justify-center mx-auto mb-2`}>
-                    <specialty.icon className="h-4 w-4 text-white" />
+                  {/* Buttons */}
+                  <div className="flex flex-row items-center gap-2 w-full md:w-auto">
+                    <button
+                      type="button"
+                      onClick={getCurrentLocation}
+                      disabled={locationLoading}
+                      aria-label="Utiliser ma position"
+                      className={`p-3 min-h-[48px] min-w-[48px] sm:min-h-[44px] sm:min-w-[44px] rounded-2xl sm:rounded-full transition-all duration-200 ${selectedCity === 'Proximité' ? 'bg-blue-700 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-600'} ${locationLoading ? 'opacity-50' : ''} flex-shrink-0 justify-center flex items-center touch-manipulation`}
+                      title="Rechercher à proximité"
+                    >
+                      {locationLoading ? (
+                        <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                      ) : (
+                        <FaLocationArrow className="h-5 w-5" />
+                      )}
+                    </button>
+                    <button
+                      type="submit"
+                      aria-label="Rechercher"
+                      className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold px-6 sm:px-5 py-3 min-h-[48px] sm:min-h-[44px] rounded-2xl sm:rounded-full transition-colors shadow-md flex-1 md:flex-none md:w-auto touch-manipulation"
+                    >
+                      <span className="sm:hidden">Rechercher</span>
+                      <span className="hidden sm:inline">Rechercher</span>
+                    </button>
                   </div>
-                  <span className="text-xs font-medium text-gray-900 text-center block">
-                    {specialty.name}
-                  </span>
-                </button>
-              ))}
+                </div>
+              </form>
             </div>
 
-            {/* Features */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              <div className="text-center">
-                <div className="bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <FaCalendarAlt className="h-8 w-8 text-blue-600" />
-                </div>
-                <h3 className="text-xl font-bold mb-2">Rendez-vous en ligne</h3>
-                <p className="text-gray-600">Prenez rendez-vous 24h/24 et 7j/7 avec nos praticiens partenaires</p>
+          </div>
+        </section>
+
+        {/* Services Section - Simplified */}
+        <section className="py-12 bg-white" id="services">
+          <div className="max-w-4xl mx-auto px-4 text-center">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
+              Nos Services
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="p-6 border border-gray-200 rounded-lg">
+                <FaSearch className="h-8 w-8 text-blue-600 mx-auto mb-3" />
+                <h3 className="font-semibold mb-2">Trouvez des professionnels</h3>
+                <p className="text-gray-600 text-sm">Recherchez médecins, cliniques et pharmacies</p>
               </div>
-              <div className="text-center">
-                <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <FaCheckCircle className="h-8 w-8 text-green-600" />
-                </div>
-                <h3 className="text-xl font-bold mb-2">Confirmation immédiate</h3>
-                <p className="text-gray-600">Recevez une confirmation instantanée de votre rendez-vous par SMS et email</p>
+              <div className="p-6 border border-gray-200 rounded-lg">
+                <FaCalendarAlt className="h-8 w-8 text-green-600 mx-auto mb-3" />
+                <h3 className="font-semibold mb-2">Prenez rendez-vous</h3>
+                <p className="text-gray-600 text-sm">Connectez-vous directement aux professionnels</p>
               </div>
-              <div className="text-center">
-                <div className="bg-purple-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <FaUserMd className="h-8 w-8 text-purple-600" />
-                </div>
-                <h3 className="text-xl font-bold mb-2">Professionnels vérifiés</h3>
-                <p className="text-gray-600">Tous nos praticiens sont certifiés et régulièrement évalués</p>
+              <div className="p-6 border border-gray-200 rounded-lg">
+                <FaClock className="h-8 w-8 text-purple-600 mx-auto mb-3" />
+                <h3 className="font-semibold mb-2">Disponibilité 24h/7j</h3>
+                <p className="text-gray-600 text-sm">Accès à la plateforme à tout moment</p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Pricing Section */}
-        <section
-          className="py-16 sm:py-24 bg-gradient-to-b from-gray-50 to-gray-100"
-          id="tarifs"
-        >
-          <div className="w-full px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-16 max-w-4xl mx-auto">
-              <span className="inline-block bg-blue-100 text-blue-800 text-xs font-semibold px-3 py-1 rounded-full mb-3">
-                TARIFS SIMPLES
-              </span>
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-3">
-                Abonnement Patient Accessible
-              </h2>
-              <p className="text-base sm:text-lg text-gray-600">
-                Un prix unique pour accéder à des économies sur tous vos frais
-                médicaux.
-              </p>
-            </div>
-
-            <div className="w-full max-w-6xl mx-auto">
-              {/* Wider patient pricing */}
-              <PatientPricing />
-            </div>
-          </div>
-        </section>
+        
 
         {/* Statistics Section */}
         <section className="py-12 sm:py-20 bg-white">
@@ -1384,7 +1272,7 @@ function Acceuil() {
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeWidth={2}
-                        d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                       />
                     </svg>
                   </div>
@@ -1398,7 +1286,7 @@ function Acceuil() {
                   </p>
                   <div className="mt-4 pt-4 border-t border-gray-100 w-full">
                     <span className="text-blue-600 font-medium text-sm">
-                      À partir de 9 DH/mois
+                      Accès illimité à la plateforme
                     </span>
                   </div>
                 </div>
@@ -1588,63 +1476,15 @@ function Acceuil() {
         </section>
 
         {/* Footer with Contact Section */}
-        <footer className="bg-white border-t py-8 sm:py-12" id="contact">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-8 sm:mb-12">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-2 sm:mb-4">
-                Contactez-nous
-              </h2>
-              <p className="text-base sm:text-lg text-gray-600 max-w-2xl mx-auto">
-                Notre équipe est à votre disposition pour répondre à toutes vos
-                questions
-              </p>
+        <footer className="bg-white border-t py-8" id="contact">
+          <div className="max-w-4xl mx-auto px-4 text-center">
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <FaHeart className="h-5 w-5 text-blue-600" />
+              <span className="text-xl font-bold text-blue-600">Vi-Santé</span>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6 sm:gap-8">
-              <div>
-                <div className="flex items-center gap-2 mb-4">
-                  <img
-                    src="/visante.png"
-                    alt="Vi-santé logo"
-                    className="h-6 w-auto"
-                  />
-                  <span className="text-xl font-bold">Vi-santé</span>
-                </div>
-                <p className="text-gray-500 text-sm sm:text-base">
-                  Votre plateforme médicale de confiance pour des soins de
-                  qualité à prix accessible.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2 sm:mb-4">Services</h3>
-                <ul className="space-y-1 sm:space-y-2 text-gray-500 text-sm sm:text-base">
-                  <li>Médecins</li>
-                  <li>Cliniques</li>
-                  <li>Pharmacies</li>
-                  <li>Parapharmacies</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2 sm:mb-4">Support</h3>
-                <ul className="space-y-1 sm:space-y-2 text-gray-500 text-sm sm:text-base">
-                  <li>Centre d'aide</li>
-                  <li>Contact</li>
-                  <li>FAQ</li>
-                  <li>Conditions d'utilisation</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2 sm:mb-4">Contact</h3>
-                <ul className="space-y-1 sm:space-y-2 text-gray-500 text-sm sm:text-base">
-                  <li>+212 5XX XX XX XX</li>
-                  <li>contact@vi-santé.com</li>
-                  <li>Casablanca, Maroc</li>
-                </ul>
-              </div>
-            </div>
-            <div className="border-t mt-6 sm:mt-8 pt-6 sm:pt-8 text-center text-gray-400 text-xs sm:text-base">
-              <p>&copy; 2025 Vi-santé. Tous droits réservés.</p>
-            </div>
+            <p className="text-sm text-gray-500">
+              &copy; 2025 Vi-Santé. Tous droits réservés.
+            </p>
           </div>
         </footer>
       </div>

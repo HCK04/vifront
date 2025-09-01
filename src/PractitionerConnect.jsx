@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { 
   FaUserMd, 
   FaCalendarAlt, 
-  FaVideo, 
   FaSms, 
   FaBrain, 
   FaEye, 
@@ -71,7 +70,7 @@ const PractitionerConnect = () => {
             {/* Desktop Auth Buttons */}
             <div className="hidden md:flex items-center space-x-3">
               <Link to="/practitioner-connect" className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors">
-                Vous êtes un praticien ?
+                Vous êtes praticien ?
               </Link>
               <Link to="/patient-auth" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors">
                 Portail Patient
@@ -399,7 +398,7 @@ const PractitionerConnect = () => {
               {
                 name: "Dr. Fatima Zahra",
                 specialty: "Gynécologue",
-                quote: "La téléconsultation m'a permis de suivre mes patientes même pendant le confinement. Un outil indispensable.",
+                quote: "La plateforme m'a permis de suivre mes patientes plus facilement. Un outil indispensable.",
                 rating: 5
               }
             ].map((testimonial, index) => (

@@ -23,7 +23,6 @@ import DoctorNotifications from "./components/DoctorNotifications";
 import QRScanner from "./components/QRScanner";
 
 const DocAcceuil = () => {
-  console.log("DocAcceuil component rendering");
   
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -61,7 +60,6 @@ const DocAcceuil = () => {
         let profileResponse = null;
         try {
           profileResponse = await api.get("/user/profile");
-          console.log("Profile response:", profileResponse.data);
           setDoctor(profileResponse.data);
         } catch (profileError) {
           console.error("Error fetching profile:", profileError);
@@ -71,7 +69,6 @@ const DocAcceuil = () => {
         // Also try to get user data directly
         try {
           const userResponse = await api.get("/user");
-          console.log("User response:", userResponse.data);
           if (!profileResponse?.data?.role && userResponse.data?.role) {
             setDoctor(prev => ({
               ...prev,
@@ -102,10 +99,8 @@ const DocAcceuil = () => {
         }
 
         // Fetch appointments
-        console.log("API Request: get /doctor/appointments");
         try {
           const appointmentsResponse = await api.get("/doctor/appointments");
-          console.log("Appointments response:", appointmentsResponse.data);
           
           if (appointmentsResponse.data && Array.isArray(appointmentsResponse.data)) {
             setAppointments(appointmentsResponse.data);
@@ -121,12 +116,10 @@ const DocAcceuil = () => {
         // Fetch notifications
         try {
           const notificationsResponse = await api.get("/notifications");
-          console.log("Notifications response:", notificationsResponse.data);
           
           if (notificationsResponse.data && Array.isArray(notificationsResponse.data)) {
             setNotifications(notificationsResponse.data);
           } else {
-            console.log("No notifications or invalid format");
             setNotifications([]);
           }
         } catch (notifError) {
@@ -178,7 +171,6 @@ const DocAcceuil = () => {
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  console.log("Notification button clicked, current state:", showNotifications);
                   setShowNotifications(!showNotifications);
                 }}
                 className="p-2 rounded-full hover:bg-gray-100 relative"
@@ -226,21 +218,13 @@ const DocAcceuil = () => {
             {/* Paramètres/Profile */}
             <button
               onClick={() => {
-                console.log("Profile button clicked");
-                console.log("Doctor data:", doctor);
-                console.log("User role:", doctor?.role?.name);
-                console.log("Role name direct:", doctor?.role_name);
-                
                 // Try multiple ways to get the role
                 const userRole = doctor?.role?.name || doctor?.role_name || doctor?.user?.role?.name;
-                console.log("Detected user role:", userRole);
                 
                 const organizationRoles = ['clinique', 'pharmacie', 'parapharmacie', 'labo_analyse', 'centre_radiologie'];
                 if (organizationRoles.includes(userRole)) {
-                  console.log("Navigating to organization profile");
                   navigate("/organization/profile");
                 } else {
-                  console.log("Navigating to doctor profile");
                   navigate("/doctor/profile");
                 }
               }}

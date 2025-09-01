@@ -172,15 +172,15 @@ const Profile = () => {
       setLoading(true);
       try {
         const { data } = await api.get("/user/profile");
-        console.log("Loaded user profile:", data);
+        // console.log("Loaded user profile:", data);
         setUser(data);
 
         // Get profile data, prioritizing patient_profile over profile
         const profile = data?.profile || {};
         const patientProfile = data?.patient_profile || {}; // <-- FIXED LINE
         
-        console.log("Profile data:", profile);
-        console.log("Patient profile data:", patientProfile);
+        // console.log("Profile data:", profile);
+        // console.log("Patient profile data:", patientProfile);
 
         // Get the most complete data from either source
         const medicalData = {
@@ -193,7 +193,7 @@ const Profile = () => {
           chronic_diseases: patientProfile.chronic_diseases || profile.chronic_diseases || "Aucune"
         };
         
-        console.log("Processed medical data:", medicalData);
+        // console.log("Processed medical data:", medicalData);
 
         // Parse allergies and chronic diseases
         const allergiesArray = parseStringToArray(medicalData.allergies);
@@ -460,7 +460,7 @@ const Profile = () => {
         payload.password_confirmation = form.password_confirmation;
       }
 
-      console.log("Sending profile update payload:", payload);
+      // console.log("Sending profile update payload:", payload);
       
       // Use POST for update
       await api.post("/user/profile/update", payload);
@@ -510,11 +510,6 @@ const Profile = () => {
     );
   }
 
-  // Add this debugging
-  console.log("Medical form values:", {
-    allergies: form.allergies,
-    chronic_diseases: form.chronic_diseases
-  });
 
   return (
     <div className="min-h-screen bg-gray-50">

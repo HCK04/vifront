@@ -43,7 +43,33 @@ const specialtyOptions = [
   "Autres",
 ];
 
-console.log("Specialty options loaded:", specialtyOptions);
+const daysOfWeek = [
+  { value: "Lundi", label: "Lundi" },
+  { value: "Mardi", label: "Mardi" },
+  { value: "Mercredi", label: "Mercredi" },
+  { value: "Jeudi", label: "Jeudi" },
+  { value: "Vendredi", label: "Vendredi" },
+  { value: "Samedi", label: "Samedi" },
+  { value: "Dimanche", label: "Dimanche" },
+];
+
+const transportOptions = [
+  "Métro",
+  "Bus", 
+  "Tramway",
+  "Parking disponible",
+  "Vélo",
+  "À pied"
+];
+
+const paymentOptions = [
+  "Espèces",
+  "Carte bancaire",
+  "Chèque",
+  "Virement",
+  "Assurance maladie"
+];
+
 
 const DoctorProfile = () => {
   const navigate = useNavigate();
@@ -78,6 +104,11 @@ const DoctorProfile = () => {
     bio: "",
     vacation_mode: false,
     vacation_auto_reactivate_date: "",
+    jours_disponibles: [],
+    moyens_transport: [],
+    moyens_paiement: [],
+    informations_pratiques: "",
+    contact_urgence: "",
   });
 
   // Avatar
@@ -94,21 +125,17 @@ const DoctorProfile = () => {
         const { data } = await api.get("/user/profile");
         setUser(data);
 
-        // Check for doctor profile data in different possible locations
-        const doctorProfile = data?.medecinProfile || data?.doctor_profile || data?.medecin_profile || {};
+        // Check for professional profile data in different possible locations
+        const doctorProfile = data?.medecinProfile || data?.kineProfile || data?.orthophonisteProfile || 
+                             data?.psychologueProfile || data?.doctor_profile || data?.medecin_profile || 
+                             data?.kine_profile || data?.orthophoniste_profile || data?.psychologue_profile || {};
         const generalProfile = data?.profile || {};
         
-        // Backend data should now include medecinProfile
-        console.log("Doctor profile data:", doctorProfile);
-        console.log("Raw specialty:", doctorProfile.specialty, "Type:", typeof doctorProfile.specialty);
-        console.log("Raw diplomes:", doctorProfile.diplomes);
-        console.log("Raw experiences:", doctorProfile.experiences);
         
         // Fix specialty if it's an array
         let fixedSpecialty = doctorProfile.specialty;
         if (Array.isArray(doctorProfile.specialty)) {
           fixedSpecialty = doctorProfile.specialty[0] || "";
-          console.log("Fixed specialty from array:", fixedSpecialty);
         }
         
         
@@ -121,7 +148,7 @@ const DoctorProfile = () => {
             horaireStart = horairesData.start || "";
             horaireEnd = horairesData.end || "";
           } catch (e) {
-            console.log("Could not parse horaires JSON:", doctorProfile.horaires);
+            // Could not parse horaires JSON
           }
         }
 
@@ -133,7 +160,7 @@ const DoctorProfile = () => {
               ? JSON.parse(doctorProfile.diplomes) 
               : doctorProfile.diplomes;
           } catch (e) {
-            console.log("Could not parse diplomes JSON:", doctorProfile.diplomes);
+            // Could not parse diplomes JSON
           }
         }
 
@@ -145,12 +172,52 @@ const DoctorProfile = () => {
               ? JSON.parse(doctorProfile.experiences) 
               : doctorProfile.experiences;
           } catch (e) {
-            console.log("Could not parse experiences JSON:", doctorProfile.experiences);
+            // Could not parse experiences JSON
           }
         }
 
-        console.log("Setting form with fixedSpecialty:", fixedSpecialty);
-        
+        // Parse working days
+        let joursDisponiblesArray = [];
+        if (doctorProfile.jours_disponibles) {
+          if (typeof doctorProfile.jours_disponibles === 'string') {
+            try {
+              joursDisponiblesArray = JSON.parse(doctorProfile.jours_disponibles);
+            } catch (e) {
+              joursDisponiblesArray = [];
+            }
+          } else if (Array.isArray(doctorProfile.jours_disponibles)) {
+            joursDisponiblesArray = doctorProfile.jours_disponibles;
+          }
+        }
+
+        // Parse transport methods
+        let moyensTransportArray = [];
+        if (doctorProfile.moyens_transport) {
+          if (typeof doctorProfile.moyens_transport === 'string') {
+            try {
+              moyensTransportArray = JSON.parse(doctorProfile.moyens_transport);
+            } catch (e) {
+              moyensTransportArray = [];
+            }
+          } else if (Array.isArray(doctorProfile.moyens_transport)) {
+            moyensTransportArray = doctorProfile.moyens_transport;
+          }
+        }
+
+        // Parse payment methods
+        let moyensPaiementArray = [];
+        if (doctorProfile.moyens_paiement) {
+          if (typeof doctorProfile.moyens_paiement === 'string') {
+            try {
+              moyensPaiementArray = JSON.parse(doctorProfile.moyens_paiement);
+            } catch (e) {
+              moyensPaiementArray = [];
+            }
+          } else if (Array.isArray(doctorProfile.moyens_paiement)) {
+            moyensPaiementArray = doctorProfile.moyens_paiement;
+          }
+        }
+
         setForm({
           name: data?.name || "",
           email: data?.email || "",
@@ -176,6 +243,11 @@ const DoctorProfile = () => {
           bio: doctorProfile.bio || "",
           vacation_mode: doctorProfile.vacation_mode || false,
           vacation_auto_reactivate_date: doctorProfile.vacation_auto_reactivate_date || "",
+          jours_disponibles: joursDisponiblesArray,
+          moyens_transport: moyensTransportArray,
+          moyens_paiement: moyensPaiementArray,
+          informations_pratiques: doctorProfile.informations_pratiques || "",
+          contact_urgence: doctorProfile.contact_urgence || "",
         });
         setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
       } catch (e) {
@@ -207,7 +279,9 @@ const DoctorProfile = () => {
 
   const resetForm = () => {
     if (!user) return;
-    const doctorProfile = user?.medecinProfile || user?.doctor_profile || user?.medecin_profile || {};
+    const doctorProfile = user?.medecinProfile || user?.kineProfile || user?.orthophonisteProfile || 
+                         user?.psychologueProfile || user?.doctor_profile || user?.medecin_profile || 
+                         user?.kine_profile || user?.orthophoniste_profile || user?.psychologue_profile || {};
     const generalProfile = user?.profile || {};
     
     // Fix specialty if it's an array
@@ -225,31 +299,77 @@ const DoctorProfile = () => {
         horaireStart = horairesData.start || "";
         horaireEnd = horairesData.end || "";
       } catch (e) {
-        console.log("Could not parse horaires JSON:", doctorProfile.horaires);
+        console.error("Error parsing horaires:", e);
       }
     }
-
-    // Parse diplomes JSON if it exists
+    
+    // Parse diplomes if it's a string
     let diplomesArray = [];
     if (doctorProfile.diplomes) {
-      try {
-        diplomesArray = typeof doctorProfile.diplomes === 'string' 
-          ? JSON.parse(doctorProfile.diplomes) 
-          : doctorProfile.diplomes;
-      } catch (e) {
-        console.log("Could not parse diplomes JSON:", doctorProfile.diplomes);
+      if (typeof doctorProfile.diplomes === 'string') {
+        try {
+          diplomesArray = JSON.parse(doctorProfile.diplomes);
+        } catch (e) {
+          diplomesArray = [doctorProfile.diplomes];
+        }
+      } else if (Array.isArray(doctorProfile.diplomes)) {
+        diplomesArray = doctorProfile.diplomes;
+      }
+    }
+    
+    // Parse experiences if it's a string
+    let experiencesArray = [];
+    if (doctorProfile.experiences) {
+      if (typeof doctorProfile.experiences === 'string') {
+        try {
+          experiencesArray = JSON.parse(doctorProfile.experiences);
+        } catch (e) {
+          experiencesArray = [doctorProfile.experiences];
+        }
+      } else if (Array.isArray(doctorProfile.experiences)) {
+        experiencesArray = doctorProfile.experiences;
       }
     }
 
-    // Parse experiences JSON if it exists
-    let experiencesArray = [];
-    if (doctorProfile.experiences) {
-      try {
-        experiencesArray = typeof doctorProfile.experiences === 'string' 
-          ? JSON.parse(doctorProfile.experiences) 
-          : doctorProfile.experiences;
-      } catch (e) {
-        console.log("Could not parse experiences JSON:", doctorProfile.experiences);
+    // Parse working days
+    let joursDisponiblesArray = [];
+    if (doctorProfile.jours_disponibles) {
+      if (typeof doctorProfile.jours_disponibles === 'string') {
+        try {
+          joursDisponiblesArray = JSON.parse(doctorProfile.jours_disponibles);
+        } catch (e) {
+          joursDisponiblesArray = [];
+        }
+      } else if (Array.isArray(doctorProfile.jours_disponibles)) {
+        joursDisponiblesArray = doctorProfile.jours_disponibles;
+      }
+    }
+
+    // Parse transport methods
+    let moyensTransportArray = [];
+    if (doctorProfile.moyens_transport) {
+      if (typeof doctorProfile.moyens_transport === 'string') {
+        try {
+          moyensTransportArray = JSON.parse(doctorProfile.moyens_transport);
+        } catch (e) {
+          moyensTransportArray = [];
+        }
+      } else if (Array.isArray(doctorProfile.moyens_transport)) {
+        moyensTransportArray = doctorProfile.moyens_transport;
+      }
+    }
+
+    // Parse payment methods
+    let moyensPaiementArray = [];
+    if (doctorProfile.moyens_paiement) {
+      if (typeof doctorProfile.moyens_paiement === 'string') {
+        try {
+          moyensPaiementArray = JSON.parse(doctorProfile.moyens_paiement);
+        } catch (e) {
+          moyensPaiementArray = [];
+        }
+      } else if (Array.isArray(doctorProfile.moyens_paiement)) {
+        moyensPaiementArray = doctorProfile.moyens_paiement;
       }
     }
     
@@ -278,6 +398,11 @@ const DoctorProfile = () => {
       bio: doctorProfile.bio || "",
       vacation_mode: doctorProfile.vacation_mode || false,
       vacation_auto_reactivate_date: doctorProfile.vacation_auto_reactivate_date || "",
+      jours_disponibles: joursDisponiblesArray,
+      moyens_transport: moyensTransportArray,
+      moyens_paiement: moyensPaiementArray,
+      informations_pratiques: doctorProfile.informations_pratiques || "",
+      contact_urgence: doctorProfile.contact_urgence || "",
     });
     setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
   };
@@ -289,21 +414,57 @@ const DoctorProfile = () => {
     }));
   };
 
+  // Helper function to handle working days selection
+  const handleWorkingDayToggle = (day) => {
+    const currentDays = form.jours_disponibles || [];
+    const isSelected = currentDays.includes(day);
+    
+    if (isSelected) {
+      onChange("jours_disponibles", currentDays.filter(d => d !== day));
+    } else {
+      onChange("jours_disponibles", [...currentDays, day]);
+    }
+  };
+
+  // Helper function to handle transport methods
+  const handleTransportToggle = (transport) => {
+    const currentTransports = form.moyens_transport || [];
+    const isSelected = currentTransports.includes(transport);
+    
+    if (isSelected) {
+      onChange("moyens_transport", currentTransports.filter(t => t !== transport));
+    } else {
+      onChange("moyens_transport", [...currentTransports, transport]);
+    }
+  };
+
+  // Helper function to handle payment methods
+  const handlePaymentToggle = (payment) => {
+    const currentPayments = form.moyens_paiement || [];
+    const isSelected = currentPayments.includes(payment);
+    
+    if (isSelected) {
+      onChange("moyens_paiement", currentPayments.filter(p => p !== payment));
+    } else {
+      onChange("moyens_paiement", [...currentPayments, payment]);
+    }
+  };
+
   // Handle vacation mode toggle
   const handleVacationModeToggle = async (enabled) => {
     try {
       if (enabled) {
-        // When enabling vacation mode, deactivate all announcements
-        await api.post("/doctor/annonces/deactivate-all");
-        toast.success("Mode vacances activé. Toutes vos annonces ont été désactivées.");
+        // When enabling vacation mode, hide profile from search results
+        await api.post("/doctor/profile/hide-from-search");
+        toast.success("Mode vacances activé. Votre profil est maintenant masqué des résultats de recherche.");
       } else {
-        // When disabling vacation mode, clear auto-reactivate date
+        // When disabling vacation mode, show profile in search results and clear auto-reactivate date
+        await api.post("/doctor/profile/show-in-search");
         onChange("vacation_auto_reactivate_date", "");
-        toast.success("Mode vacances désactivé.");
+        toast.success("Mode vacances désactivé. Votre profil est maintenant visible dans les résultats de recherche.");
       }
       onChange("vacation_mode", enabled);
     } catch (error) {
-      console.error("Error toggling vacation mode:", error);
       toast.error("Erreur lors de la modification du mode vacances");
     }
   };
@@ -351,6 +512,11 @@ const DoctorProfile = () => {
         additional_info: form.additional_info,
         vacation_mode: form.vacation_mode,
         vacation_auto_reactivate_date: form.vacation_auto_reactivate_date || null,
+        jours_disponibles: JSON.stringify(form.jours_disponibles || []),
+        moyens_transport: JSON.stringify(form.moyens_transport || []),
+        moyens_paiement: JSON.stringify(form.moyens_paiement || []),
+        informations_pratiques: form.informations_pratiques,
+        contact_urgence: form.contact_urgence,
       };
 
       if (form.password) {
@@ -719,12 +885,6 @@ const DoctorProfile = () => {
                 Informations Professionnelles
               </h2>
               
-              {/* Debug info */}
-              {process.env.NODE_ENV === 'development' && (
-                <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded text-sm">
-                  <strong>Debug:</strong> specialty={Array.isArray(form.specialty) ? form.specialty[0] : form.specialty}, experience={form.experience_years}, address={form.address}
-                </div>
-              )}
 
               {/* Empty profile message */}
               {!form.specialty && !form.experience_years && !form.address && (
@@ -790,10 +950,7 @@ const DoctorProfile = () => {
                   {isEditing ? (
                     <select
                       value={Array.isArray(form.specialty) ? form.specialty[0] || "" : form.specialty || ""}
-                      onChange={(e) => {
-                        console.log("Specialty changed to:", e.target.value);
-                        onChange("specialty", e.target.value);
-                      }}
+                      onChange={(e) => onChange("specialty", e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     >
                       <option value="">Choisissez une spécialité</option>
@@ -1006,7 +1163,6 @@ const DoctorProfile = () => {
                                   className="w-full h-96 border border-gray-300 rounded"
                                   title="Carte Professionnelle"
                                   onError={(e) => {
-                                    console.log('PDF iframe error:', e);
                                     e.target.style.display = 'none';
                                     e.target.nextSibling.style.display = 'block';
                                   }}
@@ -1038,11 +1194,7 @@ const DoctorProfile = () => {
                                   src={`http://localhost:8000/storage/${form.carte_professionnelle.replace('public/', '')}`}
                                   alt="Carte Professionnelle"
                                   className="max-w-full h-auto rounded-lg shadow-sm mx-auto"
-                                  onLoad={(e) => {
-                                    console.log('Image loaded successfully:', e.target.src);
-                                  }}
                                   onError={(e) => {
-                                    console.log('Image error:', e.target.src);
                                     e.target.style.display = 'none';
                                     e.target.nextSibling.style.display = 'block';
                                   }}
@@ -1086,7 +1238,7 @@ const DoctorProfile = () => {
                   <div>
                     <h3 className="font-semibold text-orange-800">À propos du mode vacances</h3>
                     <p className="text-orange-700 text-sm mt-1">
-                      Le mode vacances désactive automatiquement toutes vos annonces. Vous pouvez programmer une réactivation automatique à une date spécifique.
+                      Le mode vacances masque votre profil des résultats de recherche dans /recherche. Vous pouvez programmer une réactivation automatique à une date spécifique.
                     </p>
                   </div>
                 </div>
@@ -1100,8 +1252,8 @@ const DoctorProfile = () => {
                       <h3 className="font-semibold text-gray-800">Mode Vacances</h3>
                       <p className="text-sm text-gray-600">
                         {form.vacation_mode 
-                          ? "Vos annonces sont actuellement désactivées" 
-                          : "Vos annonces sont actuellement actives"
+                          ? "Votre profil est masqué des résultats de recherche" 
+                          : "Votre profil est visible dans les résultats de recherche"
                         }
                       </p>
                     </div>
@@ -1147,7 +1299,7 @@ const DoctorProfile = () => {
                       }`}
                     />
                     <p className="text-xs text-gray-500 mt-2">
-                      Si vous définissez une date, vos annonces seront automatiquement réactivées à ce moment-là.
+                      Si vous définissez une date, votre profil sera automatiquement rendu visible dans les résultats de recherche à ce moment-là.
                     </p>
                   </div>
                 )}

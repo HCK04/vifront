@@ -513,11 +513,6 @@ function Auth({ allowedCategories = null }) {
           const roleName =
             res.data.user.role?.name || res.data.user.role_name || "";
           
-          // Debug logging to see what role is being returned
-          console.log("Login redirect debug:");
-          console.log("Full user data:", res.data.user);
-          console.log("Role object:", res.data.user.role);
-          console.log("Role name detected:", roleName);
           
           if (res.data.user.id === 11) {
             window.location.href = "/admin";
@@ -526,20 +521,16 @@ function Auth({ allowedCategories = null }) {
               roleName
             )
           ) {
-            console.log("Redirecting healthcare professional to /doc");
             window.location.href = "/doc";
           } else if (roleName === "patient") {
-            console.log("Redirecting patient to /recherche");
             window.location.href = "/recherche";
           } else if (
             ["clinique", "pharmacie", "parapharmacie", "labo_analyse", "centre_radiologie"].includes(
               roleName
             )
           ) {
-            console.log("Redirecting organization to /doc");
             window.location.href = "/doc";
           } else {
-            console.log("Default redirect to / for role:", roleName);
             window.location.href = "/";
           }
         }, 1500);
@@ -1009,40 +1000,13 @@ function Auth({ allowedCategories = null }) {
         formData.append("rdv_patients_suivis_uniquement", registerForm.rdv_patients_suivis_uniquement ? "1" : "0");
       }
 
-      // DETAILED FRONTEND DEBUG LOGGING
-      console.log("🔵 === FRONTEND FORM SUBMISSION DEBUG ===");
-      console.log("🔵 Selected Role:", selectedRole.name);
-      console.log("🔵 Selected Category:", selectedCategory);
-      console.log("🔵 Register Form State:", registerForm);
       
-      console.log("🔵 NEW PROFILE FIELDS FROM STATE:");
-      console.log("🔵 numero_carte_professionnelle:", registerForm.numero_carte_professionnelle);
-      console.log("🔵 moyens_paiement:", registerForm.moyens_paiement);
-      console.log("🔵 moyens_transport:", registerForm.moyens_transport);
-      console.log("🔵 informations_pratiques:", registerForm.informations_pratiques);
-      console.log("🔵 jours_disponibles:", registerForm.jours_disponibles);
-      console.log("🔵 contact_urgence:", registerForm.contact_urgence);
-      console.log("🔵 rdv_patients_suivis_uniquement:", registerForm.rdv_patients_suivis_uniquement);
-      
-      console.log("🔵 FORM DATA ENTRIES BEING SENT:");
-      for (let [key, value] of formData.entries()) {
-        console.log(`🔵 ${key}:`, value);
-      }
-      console.log("🔵 === END FRONTEND DEBUG ===");
-      
-      // Also log the response data for debugging
-      console.log("About to send request to:", `${api.defaults.baseURL}/register`);
 
       // Add adresse for all organizations if available
       if (registerForm.adresse) {
         formData.append("adresse", registerForm.adresse);
       }
 
-      // Debug code to see what's being sent to the server
-      console.log("Form data being sent:");
-      for (let pair of formData.entries()) {
-        console.log(pair[0] + ": " + pair[1]);
-      }
 
       // API request
       const response = await api.post("/register", formData, {

@@ -121,9 +121,7 @@ export default function Admin() {
   const handleUserDelete = async (id) => {
     if (window.confirm("Supprimer cet utilisateur ?")) {
       try {
-        console.log(`Attempting to delete user ${id}`);
         const response = await api.delete(`/users/${id}`); // Not /api/users/${id}
-        console.log("Delete response:", response);
         toast.success("Utilisateur supprimé !");
         fetchUsers();
       } catch (error) {
@@ -231,15 +229,10 @@ export default function Admin() {
     e.preventDefault();
     try {
       if (editingAnnonce) {
-        console.log(`Updating annonce ${editingAnnonce.id}`, formAnnonce);
         const response = await api.put(`/annonces/${editingAnnonce.id}`, formAnnonce); // Not /api/annonces/...
-
-        console.log("Update annonce response:", response);
         toast.success("Annonce mise à jour !");
       } else {
-        console.log("Creating new annonce", formAnnonce);
         const response = await api.post("/annonces", formAnnonce); // Not /api/annonces
-        console.log("Create annonce response:", response);
         toast.success("Annonce ajoutée !");
       }
       

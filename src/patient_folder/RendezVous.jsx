@@ -66,57 +66,39 @@ const RendezVous = () => {
     };
     
     const fetchDoctor = async () => {
-      setLoading(true);
       try {
-        let response;
-        let doctorData = null;
+        console.log('=== FETCHING PROFESSIONAL DATA FOR RENDEZVOUS ===');
+        console.log('Professional ID:', doctorId);
         
-        // Try the unified professionals endpoint first
-        try {
-          console.log(`Trying /professionals/${doctorId}`);
-          response = await api.get(`/professionals/${doctorId}`);
-          doctorData = response.data;
-          console.log('Professional data:', doctorData);
-        } catch (professionalError) {
-          console.log('Professional endpoint failed, trying fallbacks...');
-          
-          // Fallback to medecins endpoint
-          try {
-            console.log(`Trying /medecins/${doctorId}`);
-            response = await api.get(`/medecins/${doctorId}`);
-            doctorData = response.data;
-            console.log('Medecin data:', doctorData);
-          } catch (medecinError) {
-            // Fallback to organisations endpoint
-            try {
-              console.log(`Trying /organisations/${doctorId}`);
-              response = await api.get(`/organisations/${doctorId}`);
-              doctorData = response.data;
-              console.log('Organisation data:', doctorData);
-            } catch (orgError) {
-              // Final fallback to profiles endpoint
-              try {
-                console.log(`Trying /profiles/${doctorId}`);
-                response = await api.get(`/profiles/${doctorId}`);
-                doctorData = response.data;
-                console.log('Profile data:', doctorData);
-              } catch (profileError) {
-                console.error('All endpoints failed:', {
-                  professional: professionalError.message,
-                  medecin: medecinError.message,
-                  organisation: orgError.message,
-                  profile: profileError.message
-                });
-                throw profileError;
-              }
-            }
-          }
-        }
+        // Use dedicated rendezvous API endpoint
+        const response = await api.get(`/rendezvous/professional/${doctorId}`);
+        const doctorData = response.data;
+        
+        console.log('=== RENDEZVOUS API RESPONSE ===');
+        console.log('Professional name:', doctorData.name);
+        console.log('Professional role:', doctorData.role);
+        console.log('Working days (jours_disponibles):', doctorData.jours_disponibles);
+        console.log('Transport methods (moyens_transport):', doctorData.moyens_transport);
+        console.log('Payment methods (moyens_paiement):', doctorData.moyens_paiement);
+        console.log('Working hours:', doctorData.horaire_start, '-', doctorData.horaire_end);
+        console.log('Address:', doctorData.adresse);
+        console.log('City:', doctorData.ville);
+        console.log('Full professional data:', doctorData);
+        console.log('=== END RENDEZVOUS DEBUG ===');
         
         setDoctor(doctorData);
       } catch (error) {
-        console.error('Error fetching doctor:', error);
-        setDoctor(null);
+        console.error('Error fetching professional data for rendezvous:', error);
+        
+        // Fallback to original endpoints if new API fails
+        try {
+          console.log('Fallback: trying /professionals endpoint...');
+          const fallbackResponse = await api.get(`/professionals/${doctorId}`);
+          setDoctor(fallbackResponse.data);
+        } catch (fallbackError) {
+          console.error('Fallback also failed:', fallbackError);
+          setDoctor(null);
+        }
       } finally {
         setLoading(false);
       }
@@ -149,77 +131,51 @@ const RendezVous = () => {
   const generateWeekDates = () => {
     const today = new Date();
     const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - today.getDay() + 1); // Start from Monday
+
+    const weekDates = [];
     
-    // Start from Monday of the current week + offset
-    const dayOfWeek = today.getDay();
-    const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // Handle Sunday as 0
-    startOfWeek.setDate(today.getDate() + daysToMonday + (currentWeek * 7));
-    
-    // Get doctor's available days with robust fallback
+    // Get doctor's working days from jours_disponibles - ONLY use what they selected
     let doctorWorkingDays = [];
     
-    console.log('Doctor data for calendar:', {
-      jours_disponibles: doctor?.jours_disponibles,
-      type: typeof doctor?.jours_disponibles
-    });
+    console.log('=== CALENDAR DEBUG ===');
+    console.log('Doctor jours_disponibles:', doctor?.jours_disponibles);
     
-    if (doctor?.jours_disponibles) {
-      try {
-        if (Array.isArray(doctor.jours_disponibles)) {
-          doctorWorkingDays = doctor.jours_disponibles.filter(day => day && day.trim());
-        } else if (typeof doctor.jours_disponibles === 'string') {
-          const parsed = JSON.parse(doctor.jours_disponibles);
-          doctorWorkingDays = Array.isArray(parsed) ? parsed.filter(day => day && day.trim()) : [];
-        }
-      } catch (e) {
-        console.error('Error parsing doctor working days:', e);
-        doctorWorkingDays = [];
+    if (doctor?.jours_disponibles && Array.isArray(doctor.jours_disponibles)) {
+      const filtered = doctor.jours_disponibles.filter(day => day && day.trim());
+      if (filtered.length > 0) {
+        doctorWorkingDays = filtered;
+        console.log('Using professional selected days:', doctorWorkingDays);
       }
     }
     
-    // If no working days found or empty array, use default business days including Sunday
-    if (!doctorWorkingDays || doctorWorkingDays.length === 0) {
-      console.log('No working days found, using default business days');
-      doctorWorkingDays = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+    // NO FALLBACK - only show days the professional actually selected
+    if (doctorWorkingDays.length === 0) {
+      console.log('Professional has not selected any working days - calendar will show no available days');
     }
     
-    console.log('Final working days:', doctorWorkingDays);
-    
-    // Map French day names to day numbers (Monday = 1, Sunday = 0)
+    console.log('Final working days (professional selected only):', doctorWorkingDays);
+    console.log('=== END CALENDAR DEBUG ===');
+
+    // Map French day names to numbers (1 = Monday, 7 = Sunday)
     const dayNameToNumber = {
-      'Lundi': 1, 'Mardi': 2, 'Mercredi': 3, 'Jeudi': 4, 
-      'Vendredi': 5, 'Samedi': 6, 'Dimanche': 0
+      'lundi': 1, 'mardi': 2, 'mercredi': 3, 'jeudi': 4, 'vendredi': 5, 'samedi': 6, 'dimanche': 7
     };
-    
-    const weekDates = [];
+
+    const workingDayNumbers = doctorWorkingDays.map(day => 
+      dayNameToNumber[day.toLowerCase()] || dayNameToNumber[day.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')]
+    ).filter(Boolean);
+
     for (let i = 0; i < 7; i++) {
       const date = new Date(startOfWeek);
       date.setDate(startOfWeek.getDate() + i);
       
-      const dayNumber = date.getDay();
-      const dayName = date.toLocaleDateString('fr-FR', { weekday: 'long' });
-      const dayNameCapitalized = dayName.charAt(0).toUpperCase() + dayName.slice(1);
+      const dayOfWeek = date.getDay();
+      const dayNumber = dayOfWeek === 0 ? 7 : dayOfWeek; // Convert Sunday from 0 to 7
       
-      // Check if doctor works on this day - use direct comparison with available days
-      const isDoctorAvailable = doctorWorkingDays.some(workDay => {
-        // Handle different possible formats and ensure exact match
-        const normalizedWorkDay = workDay.trim();
-        const normalizedDayName = dayNameCapitalized.trim();
-        return normalizedWorkDay === normalizedDayName || dayNameToNumber[normalizedWorkDay] === dayNumber;
-      });
+      const isPastDate = date < today.setHours(0, 0, 0, 0);
+      const isDoctorAvailable = workingDayNumbers.includes(dayNumber);
       
-      console.log(`Day ${dayNameCapitalized} (${dayNumber}):`, {
-        isDoctorAvailable,
-        doctorWorkingDays,
-        dayNumber,
-        matchingWorkDays: doctorWorkingDays.filter(workDay => dayNameToNumber[workDay] === dayNumber),
-        dayNameToNumber: dayNameToNumber[dayNameCapitalized]
-      });
-      
-      // Check if date is in the past (but allow today)
-      const isPastDate = currentWeek === 0 && date < today && date.toDateString() !== today.toDateString();
-      
-      // Always show all days Monday to Sunday, but mark availability
       weekDates.push({
         date: date,
         value: date.toISOString().split('T')[0],
@@ -305,7 +261,6 @@ const RendezVous = () => {
         status: 'confirmed'
       };
 
-      console.log('Booking appointment:', appointmentData);
       
       const response = await api.post('/rendezvous', appointmentData, {
         headers: {
@@ -435,85 +390,109 @@ const RendezVous = () => {
               <h4 className="font-medium text-sm text-gray-900 mb-3">Informations pratiques</h4>
               
               {/* Presentation */}
-              {doctor.presentation && (
+              {(doctor.presentation || doctor.org_presentation) && (
                 <div className="mb-4">
                   <h5 className="text-xs font-medium text-gray-700 mb-1">Présentation</h5>
                   <p className="text-xs text-gray-600 leading-relaxed">
-                    {doctor.presentation}
+                    {doctor.presentation || doctor.org_presentation}
                   </p>
                 </div>
               )}
               
               {/* Moyens de paiement */}
-              {doctor.moyens_paiement && (
-                <div className="mb-4">
-                  <h5 className="text-xs font-medium text-gray-700 mb-1">Moyens de paiement</h5>
-                  <div className="flex flex-wrap gap-1">
-                    {(Array.isArray(doctor.moyens_paiement) 
-                      ? doctor.moyens_paiement 
-                      : JSON.parse(doctor.moyens_paiement || '[]')
-                    ).map((payment, index) => (
-                      <span key={index} className="inline-block bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded">
-                        {payment}
-                      </span>
-                    ))}
-                  </div>
+              <div className="mb-4">
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Moyens de paiement</h5>
+                <div className="flex flex-wrap gap-1">
+                  {(() => {
+                    // NO FALLBACK - only show actual database data
+                    const moyensData = doctor.moyens_paiement || doctor.profile?.moyens_paiement;
+                    if (moyensData) {
+                      try {
+                        const payments = Array.isArray(moyensData) 
+                          ? moyensData 
+                          : typeof moyensData === 'string' 
+                            ? JSON.parse(moyensData) 
+                            : [];
+                        if (payments.length > 0) {
+                          return payments.map((payment, index) => (
+                            <span key={index} className="inline-block bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded">
+                              {payment}
+                            </span>
+                          ));
+                        }
+                      } catch (e) {
+                        console.error('Error parsing moyens_paiement:', e);
+                      }
+                    }
+                    return <span className="text-xs text-gray-500 italic">Aucun moyen de paiement renseigné</span>;
+                  })()}
                 </div>
-              )}
+              </div>
               
               {/* Moyens de transport */}
-              {doctor.moyens_transport && (
-                <div className="mb-4">
-                  <h5 className="text-xs font-medium text-gray-700 mb-1">Accès transport</h5>
-                  <div className="flex flex-wrap gap-1">
-                    {(Array.isArray(doctor.moyens_transport) 
-                      ? doctor.moyens_transport 
-                      : JSON.parse(doctor.moyens_transport || '[]')
-                    ).map((transport, index) => (
-                      <span key={index} className="inline-block bg-green-50 text-green-700 text-xs px-2 py-1 rounded">
-                        {transport}
-                      </span>
-                    ))}
-                  </div>
+              <div className="mb-4">
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Accès transport</h5>
+                <div className="flex flex-wrap gap-1">
+                  {(() => {
+                    // NO FALLBACK - only show actual database data
+                    if (doctor.moyens_transport && Array.isArray(doctor.moyens_transport)) {
+                      const filtered = doctor.moyens_transport.filter(transport => transport && transport.trim());
+                      if (filtered.length > 0) {
+                        return filtered.map((transport, index) => (
+                          <span key={index} className="inline-block bg-green-50 text-green-700 text-xs px-2 py-1 rounded">
+                            {transport}
+                          </span>
+                        ));
+                      }
+                    }
+                    
+                    return <span className="text-xs text-gray-500 italic">Aucun moyen de transport renseigné</span>;
+                  })()}
                 </div>
-              )}
+              </div>
               
               {/* Informations pratiques */}
-              {doctor.informations_pratiques && (
-                <div className="mb-4">
-                  <h5 className="text-xs font-medium text-gray-700 mb-1">Informations pratiques</h5>
-                  <p className="text-xs text-gray-600">
-                    {doctor.informations_pratiques}
-                  </p>
-                </div>
-              )}
+              <div className="mb-4">
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Informations pratiques</h5>
+                <p className="text-xs text-gray-600">
+                  {doctor.informations_pratiques || "Informations pratiques non renseignées"}
+                </p>
+              </div>
               
               {/* Contact d'urgence */}
-              {doctor.contact_urgence && (
-                <div className="mb-4">
-                  <h5 className="text-xs font-medium text-gray-700 mb-1">Contact d'urgence</h5>
-                  <p className="text-xs text-gray-600">
-                    {doctor.contact_urgence}
-                  </p>
-                </div>
-              )}
+              <div className="mb-4">
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Contact d'urgence</h5>
+                <p className="text-xs text-gray-600">
+                  {doctor.contact_urgence || "Contact d'urgence non renseigné"}
+                </p>
+              </div>
               
               {/* Jours disponibles */}
-              {doctor.jours_disponibles && (
-                <div>
-                  <h5 className="text-xs font-medium text-gray-700 mb-1">Jours disponibles</h5>
-                  <div className="flex flex-wrap gap-1">
-                    {(Array.isArray(doctor.jours_disponibles) 
-                      ? doctor.jours_disponibles 
-                      : JSON.parse(doctor.jours_disponibles || '[]')
-                    ).map((jour, index) => (
-                      <span key={index} className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded">
-                        {jour}
+              <div>
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Jours disponibles</h5>
+                <div className="flex flex-wrap gap-1">
+                  {(() => {
+                    // Use jours_disponibles from API response (now properly fetched)
+                    if (doctor.jours_disponibles && Array.isArray(doctor.jours_disponibles)) {
+                      const filtered = doctor.jours_disponibles.filter(day => day && day.trim());
+                      if (filtered.length > 0) {
+                        return filtered.map((jour, index) => (
+                          <span key={index} className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded">
+                            {jour}
+                          </span>
+                        ));
+                      }
+                    }
+                    
+                    // NO FALLBACK - only show what professional selected
+                    return (
+                      <span className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded">
+                        Aucun jour sélectionné
                       </span>
-                    ))}
-                  </div>
+                    );
+                  })()}
                 </div>
-              )}
+              </div>
             </div>
           </div>
 

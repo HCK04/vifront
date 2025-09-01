@@ -39,25 +39,19 @@ const AppointmentBooking = () => {
         
         // Try the new professional profile endpoint first
         try {
-          console.log(`Fetching provider from /professionals/${id}`);
           const response = await api.get(`/professionals/${id}`);
           providerData = response.data;
-          console.log('Professional profile data:', providerData);
         } catch (professionalError) {
-          console.log('Professional profile failed, trying fallback endpoints...');
           
           // Fallback to other endpoints
           const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
           
           for (const endpoint of endpoints) {
             try {
-              console.log(`Trying fallback endpoint: ${endpoint}`);
               const response = await api.get(endpoint);
               providerData = response.data;
-              console.log(`Success with ${endpoint}:`, providerData);
               break;
             } catch (fallbackError) {
-              console.log(`${endpoint} failed:`, fallbackError.message);
               continue;
             }
           }
@@ -66,7 +60,6 @@ const AppointmentBooking = () => {
         if (providerData) {
           setOrganization(providerData);
         } else {
-          console.log('No provider data found');
           setOrganization(null);
         }
       } catch (err) {
@@ -104,7 +97,6 @@ const AppointmentBooking = () => {
       patient_email: appointmentData.patientEmail,
       status: 'confirmed'
     };
-    console.log('Sending appointment data:', requestData);
     
     try {
       const response = await api.post('/appointments', requestData);
@@ -304,7 +296,8 @@ const AppointmentBooking = () => {
                   onChange={handleInputChange}
                   required
                   min={new Date().toISOString().split('T')[0]}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-base sm:text-sm"
+                  style={{ fontSize: '16px' }}
                 />
               </div>
               <div>

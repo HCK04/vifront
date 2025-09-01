@@ -30,19 +30,6 @@ const AppointmentDetails = () => {
   const fetchAppointmentDetails = async () => {
     try {
       const response = await api.get(`/doctor/appointments/${id}`);
-      console.log('=== APPOINTMENT API RESPONSE DEBUG ===');
-      console.log('Full API Response:', response);
-      console.log('Response Data:', response.data);
-      console.log('Appointment ID:', response.data?.id);
-      console.log('Annonce ID:', response.data?.annonce_id);
-      console.log('Annonce Object:', response.data?.annonce);
-      console.log('Has annonce_id but no annonce object?', response.data?.annonce_id && !response.data?.annonce);
-      console.log('Price from API:', response.data?.price);
-      console.log('Price from Annonce:', response.data?.annonce?.price);
-      console.log('Patient Info:', response.data?.patient);
-      console.log('Patient Phone (direct):', response.data?.patient_phone);
-      console.log('Patient Email (direct):', response.data?.patient_email);
-      console.log('=== END DEBUG ===');
       setAppointment(response.data);
     } catch (error) {
       console.error('Error fetching appointment details:', error);
@@ -129,15 +116,6 @@ const AppointmentDetails = () => {
   const discountPercentage = appointment.annonce?.pourcentage_reduction || 0;
   const finalPrice = calculateDiscountedPrice(originalPrice, discountPercentage);
   
-  // Debug pricing calculation
-  console.log('=== PRICING CALCULATION DEBUG ===');
-  console.log('Original Price Sources:');
-  console.log('  - appointment.annonce?.price:', appointment.annonce?.price);
-  console.log('  - appointment.price:', appointment.price);
-  console.log('  - Final originalPrice:', originalPrice);
-  console.log('Discount:', discountPercentage);
-  console.log('Final calculated price:', finalPrice);
-  console.log('=== END PRICING DEBUG ===');
 
   return (
     <div className="min-h-screen bg-gray-50">

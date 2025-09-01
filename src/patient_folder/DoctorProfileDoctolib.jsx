@@ -40,27 +40,20 @@ const DoctorProfile = () => {
         let response;
         try {
           response = await api.get(`/medecins/${id}`);
-          console.log('Doctor data:', response.data);
         } catch (error) {
           // If doctor endpoint fails, try organization endpoint
           if (error.response?.status === 404) {
             try {
               response = await api.get(`/organisations/${id}`);
-              console.log('Organization data:', response.data);
             } catch (orgError) {
               // If both fail, try generic user endpoint
               response = await api.get(`/users/${id}`);
-              console.log('User data:', response.data);
             }
           } else {
             throw error;
           }
         }
         
-        console.log('Professional data:', response.data);
-        console.log('Experiences data:', response.data.experiences);
-        console.log('Experiences type:', typeof response.data.experiences);
-        console.log('Experiences is array:', Array.isArray(response.data.experiences));
         setDoctor(response.data);
       } catch (error) {
         console.error('Error fetching doctor:', error);

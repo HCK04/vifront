@@ -52,81 +52,28 @@ const DoctorProfile = () => {
         
         // Try the new professional profile endpoint first
         try {
-          console.log(`🔍 Fetching profile from /professionals/${id}`);
           const response = await api.get(`/professionals/${id}`);
           profileData = response.data;
-          console.log('📊 UNIVERSAL PROFILE API RESPONSE:', JSON.stringify(profileData, null, 2));
-          console.log('📋 Profile Data Summary:');
-          console.log('  - ID:', profileData?.id);
-          console.log('  - Name:', profileData?.name);
-          console.log('  - Type/Role:', profileData?.type || profileData?.role_name);
-          console.log('  - Organization Names:', {
-            nom_clinique: profileData?.nom_clinique,
-            nom_pharmacie: profileData?.nom_pharmacie,
-            nom_labo: profileData?.nom_labo,
-            nom_centre: profileData?.nom_centre
-          });
-          console.log('  - Address:', profileData?.adresse || profileData?.location);
-          console.log('  - City:', profileData?.ville);
-          console.log('  - Services:', profileData?.services);
-          console.log('  - Description:', profileData?.description);
-          console.log('  - Presentation:', profileData?.presentation);
-          console.log('  - Rating:', profileData?.rating);
-          console.log('  - Phone:', profileData?.phone);
-          console.log('  - Email:', profileData?.email);
-          console.log('  - Images:', {
-            profile_image: profileData?.profile_image,
-            etablissement_image: profileData?.etablissement_image
-          });
-          console.log('  - Schedule:', {
-            horaire_start: profileData?.horaire_start,
-            horaire_end: profileData?.horaire_end,
-            horaires: profileData?.horaires
-          });
-          console.log('  - Payment Methods:', profileData?.moyens_paiement);
-          console.log('  - Transport:', profileData?.moyens_transport);
         } catch (professionalError) {
-          console.log('❌ Professional profile endpoint failed:', professionalError.message);
           
           // Fallback to universal profile endpoint and other specific endpoints
           const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
           
           for (const endpoint of endpoints) {
             try {
-              console.log(`🔄 Trying fallback endpoint: ${endpoint}`);
               const response = await api.get(endpoint);
               profileData = response.data;
-              console.log(`✅ SUCCESS with ${endpoint}:`, JSON.stringify(profileData, null, 2));
               break;
             } catch (fallbackError) {
-              console.log(`❌ ${endpoint} failed:`, fallbackError.message);
               continue;
             }
           }
         }
 
         if (profileData) {
-          console.log('🎯 FINAL PROFILE DATA BEING SET:', JSON.stringify(profileData, null, 2));
           setProfile(profileData);
           setDoctor(profileData);
-          
-          // Log what will be displayed in UI
-          console.log('🖥️ UI DISPLAY DATA:');
-          console.log('  - Display Name:', profileData.nom_clinique || profileData.nom_pharmacie || profileData.nom_parapharmacie || profileData.nom_labo || profileData.nom_centre || profileData.name);
-          console.log('  - Display Role:', (() => {
-            const role = profileData.role || profileData.role_name;
-            const roleMap = {
-              'clinique': 'Clinique',
-              'pharmacie': 'Pharmacie', 
-              'parapharmacie': 'Parapharmacie',
-              'labo_analyse': 'Laboratoire d\'analyse',
-              'centre_radiologie': 'Centre de radiologie'
-            };
-            return roleMap[role] || profileData?.specialty || profileData.type || role || 'Professionnel de santé';
-          })());
-          console.log('  - Display Address:', (profileData.localisation || profileData.location || profileData?.adresse || profileData.adresse || 'Adresse non spécifiée') + (profileData.ville || profileData?.ville ? `, ${profileData.ville || profileData?.ville}` : ''));
         } else {
-          console.log('❌ No profile data found');
           setError('Profile not found');
         }
       } catch (error) {
@@ -648,7 +595,6 @@ const DoctorProfile = () => {
                         experiences = profile.experiences;
                       }
                     } catch (e) {
-                      console.error('Error parsing experiences:', e);
                       experiences = [];
                     }
                     

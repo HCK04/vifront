@@ -864,7 +864,7 @@ const AcceuilPatient = () => {
           <p className="text-gray-500 mb-6">
             Vous n'avez pas encore de rendez-vous programmés.
           </p>
-          <button className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all transform hover:-translate-y-0.5">
+          <button onClick={() => (window.location.href = '/recherche')} className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all transform hover:-translate-y-0.5">
             Prendre un rendez-vous
           </button>
         </div>
@@ -891,7 +891,7 @@ const AcceuilPatient = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-4 mb-6">
+          <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2 md:gap-4 mb-6">
             {[
               { key: "all", label: "Tous", icon: FaCalendarAlt, desc: "Voir tous vos rendez-vous" },
               { key: "upcoming", label: "À venir", icon: BsClock, desc: "Rendez-vous programmés" },
@@ -904,15 +904,15 @@ const AcceuilPatient = () => {
                 <button
                   key={filter.key}
                   onClick={() => setAppointmentFilter(filter.key)}
-                  className={`px-4 py-3 rounded-xl shadow-md flex flex-col items-center transition-all min-w-[120px] ${
+                  className={`px-2 py-1.5 md:px-3 md:py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-0 md:min-w-[90px] ${
                     isActive
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                   }`}
                 >
-                  <Icon className="mb-1 text-lg" />
-                  <span className="font-medium text-sm">{filter.label}</span>
-                  <span className={`text-xs mt-1 ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
+                  <Icon className="mb-0.5 md:mb-1 text-sm md:text-base" />
+                  <span className="font-medium text-xs">{filter.label}</span>
+                  <span className={`text-xs mt-0.5 hidden md:block ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
                     {filter.desc}
                   </span>
                 </button>
@@ -1008,7 +1008,7 @@ const AcceuilPatient = () => {
 
           <div className="mt-6 text-center">
             <button
-              onClick={() => setActiveTab("dashboard")}
+              onClick={() => (window.location.href = '/recherche')}
               className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all transform hover:-translate-y-0.5 flex items-center mx-auto"
             >
               <svg
@@ -1780,15 +1780,29 @@ const AcceuilPatient = () => {
                   <span>{tab.label}</span>
                 </motion.button>
               ))}
+              {/* Mon profil button */}
               <motion.button
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.4 }}
                 onClick={() => {
+                  navigate("/profile");
+                  setMobileNavOpen(false);
+                }}
+                className="flex items-center gap-3 px-4 py-3 rounded-xl font-medium bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 hover:from-blue-100 hover:to-indigo-100 mt-2"
+              >
+                <FaUser className="w-5 h-5" />
+                Mon profil
+              </motion.button>
+              <motion.button
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.5 }}
+                onClick={() => {
                   logout();
                   setMobileNavOpen(false);
                 }}
-                className="flex items-center gap-3 px-4 py-3 rounded-xl font-medium bg-gradient-to-r from-red-50 to-pink-50 text-red-700 hover:from-red-100 hover:to-pink-100 mt-2"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl font-medium bg-gradient-to-r from-red-50 to-pink-50 text-red-700 hover:from-red-100 hover:to-pink-100"
               >
                 <FaSignOutAlt className="w-5 h-5" />
                 Se déconnecter
