@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { FaSearch, FaUserMd, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser } from 'react-icons/fa';
 import api from '../api';
+import { createSlug } from '../utils/slugUtils';
 
 const CitySearchResults = () => {
   const { city } = useParams();
@@ -101,16 +102,16 @@ const CitySearchResults = () => {
         }
         
         const response = await api.get(apiUrl);
-        // Handle new API response format with data property
+ 
         const allUsers = Array.isArray(response.data?.data) ? response.data.data : 
                         Array.isArray(response.data) ? response.data : [];
         
         
-        // Filter users based on city/proximity and search criteria
+ 
         const filteredUsers = allUsers.filter(user => {
           if (!user) return false;
           
-          // Include only professional roles (IDs 2-10)
+ 
           const roleId = user.role_id;
           const isValidProfessional = roleId >= 2 && roleId <= 10;
           
@@ -118,7 +119,6 @@ const CitySearchResults = () => {
             return false;
           }
           
-          // Check if user has ville data - check multiple sources including all profile types
           const userCityFromUser = user.ville || '';
           const userCityFromMedecinProfile = user.medecinProfile?.ville || '';
           const userCityFromKineProfile = user.kineProfile?.ville || '';
@@ -144,8 +144,8 @@ const CitySearchResults = () => {
             // For proximity search, we'll need coordinates from backend
             // For now, we'll include all users and let backend handle proximity filtering
             locationMatch = true;
-          } else if (!city || city === 'undefined') {
-            // If no city specified (like /recherche without city), show all providers
+          } else if (!city || city === 'undefined' || city === 'Toutes les villes') {
+            // If no city specified or "Toutes les villes" selected, show all providers
             locationMatch = true;
           } else {
             // Regular city-based filtering - check all possible city fields
@@ -343,7 +343,10 @@ const CitySearchResults = () => {
     const params = new URLSearchParams();
     if (searchQuery) params.set('q', searchQuery);
     if (selectedSpecialty && selectedSpecialty !== 'all') params.set('specialty', selectedSpecialty);
-    navigate(`/recherche/${city}?${params.toString()}`, { replace: true });
+    const searchUrl = city && city !== 'Toutes les villes' 
+      ? `/recherche/${city}?${params.toString()}` 
+      : `/recherche?${params.toString()}`;
+    navigate(searchUrl, { replace: true });
   };
   
   // Handle specialty filter change
@@ -355,7 +358,10 @@ const CitySearchResults = () => {
     const params = new URLSearchParams();
     if (searchQuery) params.set('q', searchQuery);
     if (newSpecialty && newSpecialty !== 'all') params.set('specialty', newSpecialty);
-    navigate(`/recherche/${city}?${params.toString()}`, { replace: true });
+    const searchUrl = city && city !== 'Toutes les villes' 
+      ? `/recherche/${city}?${params.toString()}` 
+      : `/recherche?${params.toString()}`;
+    navigate(searchUrl, { replace: true });
   };
 
 
@@ -450,7 +456,7 @@ return (
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-semibold text-gray-900">
-              Professionnels de santé à {city}
+              {city && city !== 'Toutes les villes' ? `Professionnels de santé à ${city}` : 'Tous les professionnels de santé'}
             </h1>
             <p className="text-sm text-gray-600">
               <div className="flex items-center justify-between">
@@ -570,7 +576,11 @@ return (
               return (
                 <div 
                   key={user.id} 
-                  onClick={() => navigate(`/recherche/profil/${user.id}`)}
+                  onClick={() => {
+                    const nameSlug = createSlug(user.name);
+                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: user.id, name: user.name}));
+                    navigate(`/recherche/profil/${nameSlug}`);
+                  }}
                   className="bg-white border border-gray-200 p-3 hover:shadow-sm hover:bg-gray-50 transition-all cursor-pointer rounded-lg"
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -638,7 +648,9 @@ return (
                                 className="w-full bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200 transition-colors border border-gray-300"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  navigate(`/recherche/profil/${user.id}`);
+                                  const nameSlug = createSlug(user.name);
+                                  localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: user.id, name: user.name}));
+                                  navigate(`/recherche/profil/${nameSlug}`);
                                 }}
                               >
                                 Voir profil

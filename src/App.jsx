@@ -49,7 +49,7 @@ function App() {
         <Route path="/recherche" element={<CitySearchResults />} />
         
         {/* Healthcare professional profile - accessible to all */}
-        <Route path="/recherche/profil/:id" element={<DoctorProfile />} />
+        <Route path="/recherche/profil/:nameSlug" element={<DoctorProfile />} />
         
         {/* Rendez-vous booking page - accessible to all */}
         <Route path="/rendez-vous/:doctorId" element={<RendezVous />} />

@@ -265,10 +265,15 @@ const DoctorProfile = () => {
             {!['pharmacie', 'parapharmacie'].includes(doctor?.role_name || profile?.role_name) && (
               <button
                 onClick={() => navigate(`/rendez-vous/${doctor?.id || profile?.id}`)}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center"
+                disabled={profile?.disponible === false || doctor?.disponible === false}
+                className={`px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center ${
+                  (profile?.disponible === false || doctor?.disponible === false)
+                    ? 'bg-gradient-to-r from-gray-400 to-gray-500 text-gray-300 cursor-not-allowed border-2 border-gray-300 opacity-60'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
               >
                 <FaCalendarAlt className="w-4 h-4 mr-2" />
-                Prendre RDV
+                {(profile?.disponible === false || doctor?.disponible === false) ? '🚫 Indisponible (Vacances)' : 'Prendre RDV'}
               </button>
             )}
           </div>
@@ -331,6 +336,37 @@ const DoctorProfile = () => {
                     </span>
                   </div>
                 </div>
+
+                {/* Vacation Mode Status - Enhanced Warning */}
+                {(profile?.disponible === false || doctor?.disponible === false) && (
+                  <div className="bg-gradient-to-r from-red-50 to-orange-50 border-2 border-red-200 rounded-xl p-6 mb-6 shadow-lg">
+                    <div className="flex items-start">
+                      <div className="w-12 h-12 bg-gradient-to-br from-red-500 to-orange-500 rounded-full flex items-center justify-center mr-4 flex-shrink-0">
+                        <FaCalendarAlt className="w-6 h-6 text-white" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center mb-2">
+                          <h3 className="text-red-800 font-bold text-lg">⚠️ Mode vacances activé</h3>
+                        </div>
+                        <p className="text-red-700 font-medium mb-2">
+                          Ce professionnel n'accepte pas de nouveaux rendez-vous actuellement.
+                        </p>
+                        {(profile?.absence_end_date || doctor?.absence_end_date) && (
+                          <div className="bg-white rounded-lg p-3 border border-red-200">
+                            <p className="text-red-600 font-semibold text-sm">
+                              📅 Retour prévu le {new Date(profile?.absence_end_date || doctor?.absence_end_date).toLocaleDateString('fr-FR', {
+                                weekday: 'long',
+                                year: 'numeric', 
+                                month: 'long',
+                                day: 'numeric'
+                              })}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -474,9 +510,14 @@ const DoctorProfile = () => {
                 
                 <button
                   onClick={() => setBookingDialog({ isOpen: true })}
-                  className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 transition-colors"
+                  disabled={profile?.disponible === false || doctor?.disponible === false}
+                  className={`w-full py-3 px-4 rounded-lg font-medium transition-colors ${
+                    (profile?.disponible === false || doctor?.disponible === false)
+                      ? 'bg-gradient-to-r from-gray-400 to-gray-500 text-gray-300 cursor-not-allowed border-2 border-gray-300 opacity-60'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  }`}
                 >
-                  Prendre rendez-vous
+                  {(profile?.disponible === false || doctor?.disponible === false) ? '🚫 Indisponible (Vacances)' : 'Prendre rendez-vous'}
                 </button>
                 
                 <div className="mt-4 space-y-2 text-sm">

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import NumberFlow from "@number-flow/react";
 import api from "./api";
 import { useSpring, animated, easings } from "@react-spring/web";
+import { createSlug } from './utils/slugUtils';
 import { RxHamburgerMenu } from "react-icons/rx";
 import { 
   FaSearch, 
@@ -32,6 +33,7 @@ import {
   FaClock,
   FaTachometerAlt,
   FaLocationArrow,
+  FaSignOutAlt,
 } from "react-icons/fa";
 
 // Smooth scroll helpers
@@ -337,8 +339,8 @@ function PatientPricing() {
 function Acceuil() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCity, setSelectedCity] = useState("");
-  const [citySearchQuery, setCitySearchQuery] = useState("");
+  const [selectedCity, setSelectedCity] = useState("Toutes les villes");
+  const [citySearchQuery, setCitySearchQuery] = useState("Toutes les villes");
   const [filteredCities, setFilteredCities] = useState([]);
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [doctors, setDoctors] = useState([]);
@@ -354,6 +356,15 @@ function Acceuil() {
   const [isScrolled, setIsScrolled] = useState(false);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
+
+  // Handle logout
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setUser(null);
+    setIsPatient(false);
+    navigate('/');
+  };
 
   // Moroccan cities
   const cities = [
@@ -416,7 +427,7 @@ function Acceuil() {
 
   // Filter cities based on search
   useEffect(() => {
-    if (citySearchQuery.length > 0 && citySearchQuery !== "Proximité") {
+    if (citySearchQuery.length > 0 && citySearchQuery !== "Proximité" && citySearchQuery !== "Toutes les villes") {
       const filtered = cities.filter(city => 
         city.toLowerCase().includes(citySearchQuery.toLowerCase())
       );
@@ -685,14 +696,22 @@ function Acceuil() {
         params.set('radius', '5'); // 5km radius
       }
       
-      const searchUrl = `/recherche/${encodeURIComponent(cityToSearch)}${params.toString() ? '?' + params.toString() : ''}`;
-      navigate(searchUrl);
+      // Handle "Toutes les villes" - redirect to /recherche without city parameter
+      if (cityToSearch === "Toutes les villes") {
+        const searchUrl = `/recherche${params.toString() ? '?' + params.toString() : ''}`;
+        navigate(searchUrl);
+      } else {
+        const searchUrl = `/recherche/${encodeURIComponent(cityToSearch)}${params.toString() ? '?' + params.toString() : ''}`;
+        navigate(searchUrl);
+      }
     } else if (searchQuery.trim()) {
-      // If only search query without city, you could redirect to a general search page
-      // or show an alert asking for city selection
-      alert('Veuillez sélectionner une ville pour effectuer votre recherche.');
+      // If only search query without city, redirect to general search
+      const params = new URLSearchParams();
+      params.set('q', searchQuery.trim());
+      navigate(`/recherche?${params.toString()}`);
     } else {
-      alert('Veuillez saisir une ville ou un terme de recherche.');
+      // Default to all cities search
+      navigate('/recherche');
     }
   };
 
@@ -793,13 +812,17 @@ function Acceuil() {
                     onClick={() => navigate(isPatient ? '/patient' : '/doc')}
                     className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
                   >
-                    <FaTachometerAlt className="h-4 w-4" />
-                    <span className="text-sm font-medium">Dashboard</span>
+                    <FaUser className="h-4 w-4" />
+                    <span className="text-sm font-medium">Mon Espace</span>
+                  </button>
+                  <button 
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
+                  >
+                    <FaSignOutAlt className="h-4 w-4" />
+                    <span className="text-sm font-medium">Déconnexion</span>
                   </button>
                   <div className="flex items-center gap-2 text-gray-700">
-                    <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-medium text-sm">
-                      {user?.prenom?.charAt(0)?.toUpperCase()}{user?.nom?.charAt(0)?.toUpperCase()}
-                    </div>
                     <span className="text-sm font-medium">
                       {user?.prenom} {user?.nom}
                     </span>
@@ -885,9 +908,6 @@ function Acceuil() {
               {user ? (
                 <>
                   <div className="flex items-center gap-3 px-3 py-2 border-t border-gray-200 mt-2">
-                    <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-medium text-sm">
-                      {user?.prenom?.charAt(0)?.toUpperCase()}{user?.nom?.charAt(0)?.toUpperCase()}
-                    </div>
                     <span className="text-sm font-medium text-gray-700">
                       {user?.prenom} {user?.nom}
                     </span>
@@ -899,8 +919,18 @@ function Acceuil() {
                     }}
                     className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-green-500 text-white font-semibold hover:from-blue-700 hover:to-green-600 transition-all duration-200 shadow-lg flex items-center gap-2"
                   >
-                    <FaTachometerAlt className="h-4 w-4" />
-                    Dashboard
+                    <FaUser className="h-4 w-4" />
+                    Mon Espace
+                  </button>
+                  <button
+                    onClick={() => {
+                      setNavOpen(false);
+                      handleLogout();
+                    }}
+                    className="mt-2 px-4 py-2 rounded-xl bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg flex items-center gap-2"
+                  >
+                    <FaSignOutAlt className="h-4 w-4" />
+                    Déconnexion
                   </button>
                 </>
               ) : (
@@ -982,7 +1012,9 @@ function Acceuil() {
                             className="p-4 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-center gap-3 min-h-[60px]"
                             onClick={() => {
                               if (suggestion.id) {
-                                navigate(`/recherche/profil/${suggestion.id}`);
+                                const nameSlug = createSlug(suggestion.name);
+                                localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: suggestion.id, name: suggestion.name}));
+                                navigate(`/recherche/profil/${nameSlug}`);
                               } else {
                                 setSearchQuery(suggestion.name);
                                 setShowSearchSuggestions(false);
@@ -1041,8 +1073,8 @@ function Acceuil() {
                         <div
                           className="p-4 sm:p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 text-gray-900 font-medium min-h-[48px] sm:min-h-auto flex items-center"
                           onClick={() => {
-                            setSelectedCity("");
-                            setCitySearchQuery("");
+                            setSelectedCity("Toutes les villes");
+                            setCitySearchQuery("Toutes les villes");
                             setUserLocation(null);
                             setShowCityDropdown(false);
                           }}

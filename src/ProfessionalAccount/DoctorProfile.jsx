@@ -102,8 +102,8 @@ const DoctorProfile = () => {
     certifications: [],
     languages: [],
     bio: "",
-    vacation_mode: false,
-    vacation_auto_reactivate_date: "",
+    disponible: true,
+    absence_end_date: "",
     jours_disponibles: [],
     moyens_transport: [],
     moyens_paiement: [],
@@ -122,7 +122,7 @@ const DoctorProfile = () => {
     const load = async () => {
       setLoading(true);
       try {
-        const { data } = await api.get("/user/profile");
+        const { data } = await api.get("/professional/profile");
         setUser(data);
 
         // Check for professional profile data in different possible locations
@@ -241,8 +241,8 @@ const DoctorProfile = () => {
           certifications: doctorProfile.certifications || [],
           languages: doctorProfile.languages || [],
           bio: doctorProfile.bio || "",
-          vacation_mode: doctorProfile.vacation_mode || false,
-          vacation_auto_reactivate_date: doctorProfile.vacation_auto_reactivate_date || "",
+          disponible: doctorProfile.disponible ?? true,
+          absence_end_date: doctorProfile.absence_end_date || "",
           jours_disponibles: joursDisponiblesArray,
           moyens_transport: moyensTransportArray,
           moyens_paiement: moyensPaiementArray,
@@ -396,8 +396,8 @@ const DoctorProfile = () => {
       certifications: doctorProfile.certifications || [],
       languages: doctorProfile.languages || [],
       bio: doctorProfile.bio || "",
-      vacation_mode: doctorProfile.vacation_mode || false,
-      vacation_auto_reactivate_date: doctorProfile.vacation_auto_reactivate_date || "",
+      disponible: doctorProfile.disponible ?? true,
+      absence_end_date: doctorProfile.absence_end_date || "",
       jours_disponibles: joursDisponiblesArray,
       moyens_transport: moyensTransportArray,
       moyens_paiement: moyensPaiementArray,
@@ -453,18 +453,20 @@ const DoctorProfile = () => {
   // Handle vacation mode toggle
   const handleVacationModeToggle = async (enabled) => {
     try {
+      const response = await api.post("/professional/profile/toggle-vacation-mode", {
+        vacation_mode: enabled,
+        vacation_auto_reactivate_date: enabled ? form.absence_end_date : null
+      });
+      
       if (enabled) {
-        // When enabling vacation mode, hide profile from search results
-        await api.post("/doctor/profile/hide-from-search");
         toast.success("Mode vacances activé. Votre profil est maintenant masqué des résultats de recherche.");
       } else {
-        // When disabling vacation mode, show profile in search results and clear auto-reactivate date
-        await api.post("/doctor/profile/show-in-search");
-        onChange("vacation_auto_reactivate_date", "");
+        onChange("absence_end_date", "");
         toast.success("Mode vacances désactivé. Votre profil est maintenant visible dans les résultats de recherche.");
       }
-      onChange("vacation_mode", enabled);
+      onChange("disponible", !enabled);
     } catch (error) {
+      console.error("Vacation mode toggle error:", error);
       toast.error("Erreur lors de la modification du mode vacances");
     }
   };
@@ -490,8 +492,8 @@ const DoctorProfile = () => {
       // 1) Upload avatar if changed
       if (avatarFile) {
         const fd = new FormData();
-        fd.append("avatar", avatarFile);
-        await api.post("/user/profile/update-avatar", fd, {
+        fd.append("image", avatarFile);
+        await api.post("/professional/profile/update-image", fd, {
           headers: { "Content-Type": "multipart/form-data" },
         });
       }
@@ -510,8 +512,8 @@ const DoctorProfile = () => {
         ville: form.ville,
         presentation: form.presentation,
         additional_info: form.additional_info,
-        vacation_mode: form.vacation_mode,
-        vacation_auto_reactivate_date: form.vacation_auto_reactivate_date || null,
+        disponible: form.disponible,
+        absence_end_date: form.absence_end_date || null,
         jours_disponibles: JSON.stringify(form.jours_disponibles || []),
         moyens_transport: JSON.stringify(form.moyens_transport || []),
         moyens_paiement: JSON.stringify(form.moyens_paiement || []),
@@ -524,9 +526,9 @@ const DoctorProfile = () => {
         payload.password_confirmation = form.password_confirmation;
       }
 
-      await api.post("/user/profile/update", payload);
+      await api.post("/professional/profile/update", payload);
 
-      const { data } = await api.get("/user/profile");
+      const { data } = await api.get("/professional/profile");
       setUser(data);
       setAvatarUrl(data?.profile?.profile_image || "");
       toast.success("Profil mis à jour avec succès.");
@@ -1251,7 +1253,7 @@ const DoctorProfile = () => {
                     <div className="mr-4">
                       <h3 className="font-semibold text-gray-800">Mode Vacances</h3>
                       <p className="text-sm text-gray-600">
-                        {form.vacation_mode 
+                        {!form.disponible 
                           ? "Votre profil est masqué des résultats de recherche" 
                           : "Votre profil est visible dans les résultats de recherche"
                         }
@@ -1259,7 +1261,7 @@ const DoctorProfile = () => {
                     </div>
                   </div>
                   <Switch
-                    checked={form.vacation_mode}
+                    checked={!form.disponible}
                     onChange={(e) => handleVacationModeToggle(e.target.checked)}
                     slotProps={{ input: { 'aria-label': 'controlled' } }}
                     sx={{
@@ -1280,7 +1282,7 @@ const DoctorProfile = () => {
                 </div>
 
                 {/* Auto-reactivation Date */}
-                {form.vacation_mode && (
+                {!form.disponible && (
                   <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                     <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
                       <FaCalendarAlt className="mr-2 text-blue-500" />
@@ -1288,8 +1290,8 @@ const DoctorProfile = () => {
                     </label>
                     <input
                       type="datetime-local"
-                      value={form.vacation_auto_reactivate_date}
-                      onChange={(e) => onChange("vacation_auto_reactivate_date", e.target.value)}
+                      value={form.absence_end_date}
+                      onChange={(e) => onChange("absence_end_date", e.target.value)}
                       disabled={!isEditing}
                       min={new Date().toISOString().slice(0, 16)}
                       className={`w-full px-4 py-3 rounded-xl border transition-all ${
@@ -1308,18 +1310,18 @@ const DoctorProfile = () => {
                 <div className="flex items-center justify-center p-4 rounded-lg border-2 border-dashed border-gray-200">
                   <div className="text-center">
                     <div className={`inline-flex items-center px-4 py-2 rounded-full text-sm font-medium ${
-                      form.vacation_mode 
+                      !form.disponible 
                         ? 'bg-orange-100 text-orange-800' 
                         : 'bg-green-100 text-green-800'
                     }`}>
                       <div className={`w-2 h-2 rounded-full mr-2 ${
-                        form.vacation_mode ? 'bg-orange-400' : 'bg-green-400'
+                        !form.disponible ? 'bg-orange-400' : 'bg-green-400'
                       }`}></div>
-                      {form.vacation_mode ? 'En vacances' : 'Disponible'}
+                      {!form.disponible ? 'En vacances' : 'Disponible'}
                     </div>
-                    {form.vacation_mode && form.vacation_auto_reactivate_date && (
+                    {!form.disponible && form.absence_end_date && (
                       <p className="text-xs text-gray-500 mt-2">
-                        Réactivation prévue le {new Date(form.vacation_auto_reactivate_date).toLocaleString('fr-FR')}
+                        Réactivation prévue le {new Date(form.absence_end_date).toLocaleString('fr-FR')}
                       </p>
                     )}
                   </div>

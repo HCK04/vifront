@@ -87,6 +87,13 @@ const RendezVous = () => {
         console.log('=== END RENDEZVOUS DEBUG ===');
         
         setDoctor(doctorData);
+        
+        // Check if professional is in vacation mode and redirect with warning
+        if (doctorData.disponible === false) {
+          navigate(-1);
+          // Could add toast notification here if toast is available
+          return;
+        }
       } catch (error) {
         console.error('Error fetching professional data for rendezvous:', error);
         
@@ -94,7 +101,14 @@ const RendezVous = () => {
         try {
           console.log('Fallback: trying /professionals endpoint...');
           const fallbackResponse = await api.get(`/professionals/${doctorId}`);
-          setDoctor(fallbackResponse.data);
+          const fallbackData = fallbackResponse.data;
+          setDoctor(fallbackData);
+          
+          // Check vacation mode in fallback data too
+          if (fallbackData.disponible === false) {
+            navigate(-1);
+            return;
+          }
         } catch (fallbackError) {
           console.error('Fallback also failed:', fallbackError);
           setDoctor(null);

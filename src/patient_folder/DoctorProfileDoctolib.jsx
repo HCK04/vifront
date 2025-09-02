@@ -19,7 +19,7 @@ import api from '../api';
 import AppointmentBooking from './AppointmentBooking';
 
 const DoctorProfile = () => {
-  const { id } = useParams();
+  const { nameSlug } = useParams();
   const navigate = useNavigate();
   const [doctor, setDoctor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,18 +36,34 @@ const DoctorProfile = () => {
     const fetchDoctor = async () => {
       setLoading(true);
       try {
+        // Extract ID from localStorage or URL state
+        const storedProfileData = localStorage.getItem(`profile_${nameSlug}`);
+        let profileId = null;
+        
+        if (storedProfileData) {
+          const data = JSON.parse(storedProfileData);
+          profileId = data.id;
+        }
+        
+        if (!profileId) {
+          console.error('No profile ID found for slug:', nameSlug);
+          setDoctor(null);
+          setLoading(false);
+          return;
+        }
+        
         // Try different endpoints based on profile type
         let response;
         try {
-          response = await api.get(`/medecins/${id}`);
+          response = await api.get(`/medecins/${profileId}`);
         } catch (error) {
           // If doctor endpoint fails, try organization endpoint
           if (error.response?.status === 404) {
             try {
-              response = await api.get(`/organisations/${id}`);
+              response = await api.get(`/organisations/${profileId}`);
             } catch (orgError) {
               // If both fail, try generic user endpoint
-              response = await api.get(`/users/${id}`);
+              response = await api.get(`/users/${profileId}`);
             }
           } else {
             throw error;
@@ -63,7 +79,7 @@ const DoctorProfile = () => {
       }
     };
     fetchDoctor();
-  }, [id]);
+  }, [nameSlug]);
 
   // Scroll spy effect to update active section
   useEffect(() => {
@@ -176,16 +192,50 @@ const DoctorProfile = () => {
             {/* Hide RDV button for pharmacies and parapharmacies */}
             {!['pharmacie', 'parapharmacie'].includes(profile?.role_name || profile?.type) && (
               <button
-                onClick={() => navigate(`/rendez-vous/${id}`)}
-                className="bg-blue-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center gap-2"
+                onClick={() => navigate(`/rendez-vous/${doctor?.id}`)}
+                disabled={profile?.disponible === false}
+                className={`px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
+                  profile?.disponible === false
+                    ? 'bg-gradient-to-r from-gray-400 to-gray-500 text-gray-300 cursor-not-allowed border-2 border-gray-300 opacity-60'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
               >
                 <FaCalendarAlt className="w-4 h-4" />
-                Prendre RDV
+                {profile?.disponible === false ? '🚫 Indisponible (Vacances)' : 'Prendre RDV'}
               </button>
             )}
           </div>
         </div>
       </header>
+
+      {/* Vacation Mode Warning */}
+      {profile?.disponible === false && (
+        <div className="bg-gradient-to-r from-red-50 to-orange-50 border-b-4 border-red-400">
+          <div className="max-w-6xl mx-auto px-4 py-6">
+            <div className="flex items-center">
+              <div className="w-12 h-12 bg-gradient-to-br from-red-500 to-orange-500 rounded-full flex items-center justify-center mr-4 flex-shrink-0">
+                <FaCalendarAlt className="w-6 h-6 text-white" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-red-800 font-bold text-xl mb-1">⚠️ Professionnel en vacances</h2>
+                <p className="text-red-700 font-medium">
+                  Ce professionnel n'accepte pas de nouveaux rendez-vous actuellement.
+                  {profile?.absence_end_date && (
+                    <span className="block mt-1 font-semibold">
+                      📅 Retour prévu le {new Date(profile.absence_end_date).toLocaleDateString('fr-FR', {
+                        weekday: 'long',
+                        year: 'numeric', 
+                        month: 'long',
+                        day: 'numeric'
+                      })}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Doctolib-style Hero Section */}
       <div className="bg-white border-b">

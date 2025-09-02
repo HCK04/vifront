@@ -1647,10 +1647,11 @@ const AcceuilPatient = () => {
           <div className="flex justify-between items-center h-16">
             {/* Brand */}
             <motion.div
-              className="flex items-center space-x-3"
+              className="flex items-center space-x-3 cursor-pointer"
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.3 }}
+              onClick={() => navigate('/')}
             >
               <img
                 src="/visante.png"
