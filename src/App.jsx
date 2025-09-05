@@ -8,6 +8,7 @@ import DoctorDetail from "./patient_folder/DoctorDetail";
 import DoctorProfile from './patient_folder/DoctorProfileDoctolib';
 import DoctolibDemo from './pages/DoctolibDemo';
 import RendezVous from './patient_folder/RendezVous';
+import APITest from './pages/APITest';
 import OrganizationDetail from "./patient_folder/OrganizationDetail";
 import Profile from "./patient_folder/Profile";
 import DocAcceuil from "./ProfessionalAccount/DocAcceuil";
@@ -44,15 +45,18 @@ function App() {
         {/* Practitioner connect page - accessible to all */}
         <Route path="/practitioner-connect" element={<PractitionerConnect />} />
         
+        {/* Healthcare professional profile - accessible to all */}
+        <Route path="/recherche/profil/:nameSlug" element={<DoctorProfile />} />
+        
         {/* City search results - accessible to all */}
         <Route path="/recherche/:city" element={<CitySearchResults />} />
         <Route path="/recherche" element={<CitySearchResults />} />
         
-        {/* Healthcare professional profile - accessible to all */}
-        <Route path="/recherche/profil/:nameSlug" element={<DoctorProfile />} />
+        {/* API Test page - accessible to all */}
+        <Route path="/api-test" element={<APITest />} />
         
         {/* Rendez-vous booking page - accessible to all */}
-        <Route path="/rendez-vous/:doctorId" element={<RendezVous />} />
+        <Route path="/rendez-vous/:doctorSlug" element={<RendezVous />} />
         
         {/* Appointment confirmation page - patient only */}
         

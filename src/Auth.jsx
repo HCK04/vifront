@@ -139,6 +139,8 @@ function Auth({ allowedCategories = null }) {
     org_presentation: "",
     services_description: "",
     additional_info: "",
+    clinic_presentation: "",
+    clinic_services_description: "",
     // New profile fields
     moyens_paiement: [],
     moyens_transport: [],
@@ -782,14 +784,28 @@ function Auth({ allowedCategories = null }) {
         
         // Add organization-specific fields based on database schema
         if (selectedRole.name === "clinique") {
+          // Debug logging for clinic registration
+          console.log("=== CLINIC REGISTRATION DATA ===");
+          console.log("Selected Role:", selectedRole);
+          console.log("Register Form State:", registerForm);
+          console.log("Specific fields being sent:");
+          console.log("- nom_clinique:", registerForm.nom_etablissement || registerForm.name || "");
+          console.log("- responsable_name:", registerForm.responsable_name || "");
+          console.log("- clinic_presentation:", registerForm.clinic_presentation || "");
+          console.log("- clinic_services_description:", registerForm.clinic_services_description || "");
+          console.log("- services_description:", registerForm.services_description || "");
+          console.log("================================");
+          
           formData.append("nom_clinique", registerForm.nom_etablissement || registerForm.name || "");
+          formData.append("responsable_name", registerForm.responsable_name || "");
           
           // Add all clinic profile fields
           formData.append("services_description", registerForm.services_description || "");
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("presentation", registerForm.presentation || "");
+          formData.append("clinic_presentation", registerForm.clinic_presentation || "");
+          formData.append("clinic_services_description", registerForm.clinic_services_description || "");
           
           // Add array fields for clinic
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -814,12 +830,13 @@ function Auth({ allowedCategories = null }) {
           formData.append("gerant_name", registerForm.responsable_name || "");
           
           // Add all pharmacie profile fields
+          formData.append("description", registerForm.description || "");
           formData.append("org_presentation", registerForm.org_presentation || "");
           formData.append("services_description", registerForm.services_description || "");
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("presentation", registerForm.presentation || "");
+          formData.append("guard", registerForm.guard ? "1" : "0");
           
           // Add array fields for pharmacie
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -842,10 +859,13 @@ function Auth({ allowedCategories = null }) {
           formData.append("gerant_name", registerForm.responsable_name || "");
           
           // Add all parapharmacie profile fields
+          formData.append("description", registerForm.description || "");
+          formData.append("org_presentation", registerForm.org_presentation || "");
+          formData.append("services_description", registerForm.services_description || "");
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("presentation", registerForm.presentation || "");
+          formData.append("guard", registerForm.guard ? "1" : "0");
           
           // Add array fields for parapharmacie
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -873,7 +893,6 @@ function Auth({ allowedCategories = null }) {
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("presentation", registerForm.presentation || "");
           
           // Add array fields for labo_analyse
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -899,7 +918,6 @@ function Auth({ allowedCategories = null }) {
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("presentation", registerForm.presentation || "");
           
           // Add array fields for centre_radiologie
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -1008,8 +1026,13 @@ function Auth({ allowedCategories = null }) {
       }
 
 
-      // API request
-      const response = await api.post("/register", formData, {
+      // API request - use new organization API for organizations
+      let apiEndpoint = "/register";
+      if (selectedCategory === "organisation") {
+        apiEndpoint = "/organizations/register";
+      }
+      
+      const response = await api.post(apiEndpoint, formData, {
         headers: {
           "Content-Type": "multipart/form-data",
           Accept: "application/json",
@@ -2819,7 +2842,7 @@ function Auth({ allowedCategories = null }) {
               )}
 
               {/* Organisation specific fields */}
-              {["clinique", "pharmacie", "parapharmacie", "labo_analyse", "centre_radiologie"].includes(selectedRole.name) && (
+              {selectedCategory === "organisation" && (
                 <div className="space-y-6">
                   <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
                     <h3 className="text-lg font-semibold text-purple-700 mb-4">
@@ -3038,11 +3061,53 @@ function Auth({ allowedCategories = null }) {
                         <p className="text-xs text-gray-500 mt-2">Décrivez votre établissement pour rassurer et attirer les patients</p>
                       </div>
 
+                      {/* Description générale */}
+                      <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                          <AiOutlineFileText className="mr-2" />
+                          Description générale
+                        </h3>
+                        <textarea
+                          name="description"
+                          value={registerForm.description || ""}
+                          onChange={handleChange}
+                          rows={3}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all resize-none"
+                          placeholder="Description courte de votre établissement..."
+                        />
+                        <p className="text-xs text-gray-500 mt-2">Description générale qui apparaîtra dans les résultats de recherche</p>
+                      </div>
+
+                      {/* Pharmacy/Parapharmacie Guard Field */}
+                      {(selectedRole.name === "pharmacie" || selectedRole.name === "parapharmacie") && (
+                        <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                          <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                            <FaUserCheck className="mr-2" />
+                            Service de garde
+                          </h3>
+                          <label className="flex items-center space-x-3 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              name="guard"
+                              checked={registerForm.guard || false}
+                              onChange={(e) => setRegisterForm(prev => ({ ...prev, guard: e.target.checked }))}
+                              className="w-5 h-5 text-purple-600 border-2 border-gray-300 rounded focus:ring-purple-500 focus:ring-2"
+                            />
+                            <span className="text-gray-700 font-medium">
+                              Cette {selectedRole.name} assure un service de garde
+                            </span>
+                          </label>
+                          <p className="text-xs text-gray-500 mt-2">
+                            Cochez si votre établissement assure des services de garde (nuits, weekends, jours fériés)
+                          </p>
+                        </div>
+                      )}
+
                       {/* Services Description */}
                       <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
                         <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
                           <MdMedicalServices className="mr-2" />
-                          Description détaillée des services
+                          Description des services
                         </h3>
                         <textarea
                           name="services_description"
@@ -3267,15 +3332,14 @@ function Auth({ allowedCategories = null }) {
                                 onChange={handleChange}
                                 className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
                               >
-                                <option value="06:00">06:00</option>
-                                <option value="06:30">06:30</option>
-                                <option value="07:00">07:00</option>
-                                <option value="07:30">07:30</option>
-                                <option value="08:00">08:00</option>
-                                <option value="08:30">08:30</option>
-                                <option value="09:00">09:00</option>
-                                <option value="09:30">09:30</option>
-                                <option value="10:00">10:00</option>
+                                {Array.from({ length: 24 }, (_, i) => {
+                                  const hour = i.toString().padStart(2, '0');
+                                  return (
+                                    <option key={hour} value={`${hour}:00`}>
+                                      {hour}:00
+                                    </option>
+                                  );
+                                })}
                               </select>
                             </div>
                             <div>
@@ -3288,19 +3352,14 @@ function Auth({ allowedCategories = null }) {
                                 onChange={handleChange}
                                 className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
                               >
-                                <option value="16:00">16:00</option>
-                                <option value="16:30">16:30</option>
-                                <option value="17:00">17:00</option>
-                                <option value="17:30">17:30</option>
-                                <option value="18:00">18:00</option>
-                                <option value="18:30">18:30</option>
-                                <option value="19:00">19:00</option>
-                                <option value="19:30">19:30</option>
-                                <option value="20:00">20:00</option>
-                                <option value="20:30">20:30</option>
-                                <option value="21:00">21:00</option>
-                                <option value="21:30">21:30</option>
-                                <option value="22:00">22:00</option>
+                                {Array.from({ length: 24 }, (_, i) => {
+                                  const hour = i.toString().padStart(2, '0');
+                                  return (
+                                    <option key={hour} value={`${hour}:00`}>
+                                      {hour}:00
+                                    </option>
+                                  );
+                                })}
                               </select>
                             </div>
                           </div>

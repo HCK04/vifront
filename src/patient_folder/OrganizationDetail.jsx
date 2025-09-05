@@ -70,7 +70,7 @@ const OrganizationDetail = () => {
   const fetchOrganizationDetails = async () => {
     try {
       setLoading(true);
-      const response = await api.get(`/organisations/${id}`);
+      const response = await api.get(`/organizations/${id}`);
       setOrganization(response.data);
     } catch (err) {
       setError('Erreur lors du chargement des détails de l\'établissement');

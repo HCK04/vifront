@@ -44,7 +44,7 @@ const AppointmentBooking = () => {
         } catch (professionalError) {
           
           // Fallback to other endpoints
-          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
+          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organizations/${id}`, `/users/${id}`];
           
           for (const endpoint of endpoints) {
             try {

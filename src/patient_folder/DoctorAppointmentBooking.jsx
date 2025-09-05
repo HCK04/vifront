@@ -81,7 +81,7 @@ const DoctorAppointmentBooking = () => {
           doctorData = response.data;
         } catch (professionalError) {
           // Fallback chain for different profile types
-          const endpoints = [`/medecins/${doctorId}`, `/organisations/${doctorId}`, `/profiles/${doctorId}`];
+          const endpoints = [`/medecins/${doctorId}`, `/organizations/${doctorId}`, `/profiles/${doctorId}`];
           
           for (const endpoint of endpoints) {
             try {

@@ -16,12 +16,16 @@ api.interceptors.request.use(
     const token = localStorage.getItem('token');
     
     // Only add auth header for protected routes, not for public search
-    const publicRoutes = ['/users', '/medecins', '/organisations', '/profiles', '/annonces', '/site-stats'];
+    const publicRoutes = ['/users', '/medecins', '/organizations', '/profiles', '/annonces', '/site-stats', '/register', '/check-email', '/check-availability'];
     const isPublicRoute = publicRoutes.some(route => {
       // Check if it's a public profile view (with ID) or a public list
-      if (route === '/users' || route === '/medecins' || route === '/organisations' || route === '/profiles') {
+      if (route === '/users' || route === '/medecins' || route === '/organizations' || route === '/profiles') {
         // Allow both list endpoints and individual profile endpoints to be public
         return config.url?.startsWith(route);
+      }
+      // Special case for registration and auth endpoints
+      if (route === '/register' || route === '/check-email' || route === '/check-availability') {
+        return config.url?.includes(route);
       }
       return config.url?.includes(route);
     });

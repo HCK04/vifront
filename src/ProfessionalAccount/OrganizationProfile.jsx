@@ -129,7 +129,7 @@ const OrganizationProfile = () => {
         additional_info: profileData.additional_info || '',
         informations_pratiques: profileData.informations_pratiques || '',
         contact_urgence: profileData.contact_urgence || '',
-        presentation: profileData.presentation || '',
+        presentation: profileData.org_presentation || profileData.clinic_presentation || profileData.presentation || '',
         responsable_name: profileData.responsable_name || '',
         // Organization-specific name fields
         nom_etablissement: profileData.nom_clinique || 
@@ -263,6 +263,11 @@ const OrganizationProfile = () => {
       formDataToSend.append('absence_start_date', formData.absence_start_date || '');
       formDataToSend.append('absence_end_date', vacationEndDate || '');
 
+      // Ensure organization presentation is saved in the canonical field
+      if (formData.presentation !== undefined && formData.presentation !== null) {
+        formDataToSend.append('org_presentation', formData.presentation);
+      }
+
       await api.post('/user/profile/update', formDataToSend, {
         headers: {
           'Content-Type': 'multipart/form-data'
@@ -318,7 +323,7 @@ const OrganizationProfile = () => {
                 Profil Organisation
               </h1>
               <p className="text-gray-600 mt-2">
-                {getOrganizationTypeLabel(profile?.role?.name)}
+                {getOrganizationTypeLabel(profile?.profile?.type || profile?.role?.name)}
               </p>
             </div>
             <div className="flex gap-3">
@@ -628,15 +633,20 @@ const OrganizationProfile = () => {
                       {/* Debug info */}
                       {editMode && (
                         <div className="text-xs text-gray-500 mb-2">
-                          Role: {profile?.role || 'undefined'} | 
-                          Services available: {profile?.role && serviceOptions[profile.role] ? serviceOptions[profile.role].length : 0}
+                          Role: {profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '') || 'undefined'} | 
+                          Services available: {
+                            (() => {
+                              const t = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '') || '';
+                              return t && serviceOptions[t] ? serviceOptions[t].length : 0;
+                            })()
+                          }
                         </div>
                       )}
                       
                       {/* Try multiple role detection methods */}
                       {(() => {
-                        const userRole = profile?.role || profile?.user?.role || profile?.profile?.role;
-                        const availableServices = serviceOptions[userRole] || serviceOptions['clinique']; // fallback to clinique
+                        const orgType = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : null) || profile?.user?.role?.name;
+                        const availableServices = serviceOptions[orgType] || serviceOptions['clinique']; // fallback to clinique
                         
                         return availableServices?.map((service) => {
                         const isSelected = (formData.services || []).includes(service);

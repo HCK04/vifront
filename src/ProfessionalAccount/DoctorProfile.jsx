@@ -123,13 +123,30 @@ const DoctorProfile = () => {
       setLoading(true);
       try {
         const { data } = await api.get("/professional/profile");
+        console.log("=== COMPLETE ACCOUNT DATA ===", data);
+        console.log("=== USER OBJECT ===", JSON.stringify(data, null, 2));
         setUser(data);
 
         // Check for professional profile data in different possible locations
         const doctorProfile = data?.medecinProfile || data?.kineProfile || data?.orthophonisteProfile || 
                              data?.psychologueProfile || data?.doctor_profile || data?.medecin_profile || 
                              data?.kine_profile || data?.orthophoniste_profile || data?.psychologue_profile || {};
+        
+        // Check for organization profile data
+        const orgProfile = data?.cliniqueProfile || data?.pharmacieProfile || data?.parapharmacieProfile || 
+                          data?.laboAnalyseProfile || data?.centreRadiologieProfile || {};
+        
         const generalProfile = data?.profile || {};
+        
+        console.log("=== PROFESSIONAL PROFILE DATA ===", doctorProfile);
+        console.log("=== CLINIC/ORGANIZATION PROFILE DATA ===", orgProfile);
+        console.log("=== ALL ORGANIZATION PROFILES ===", {
+          cliniqueProfile: data?.cliniqueProfile,
+          pharmacieProfile: data?.pharmacieProfile,
+          parapharmacieProfile: data?.parapharmacieProfile,
+          laboAnalyseProfile: data?.laboAnalyseProfile,
+          centreRadiologieProfile: data?.centreRadiologieProfile
+        });
         
         
         // Fix specialty if it's an array
@@ -229,25 +246,27 @@ const DoctorProfile = () => {
             : doctorProfile.specialty || "",
           other_specialty: doctorProfile.other_specialty || "",
           experience_years: doctorProfile.experience_years || "",
-          address: doctorProfile.adresse || "",
-          ville: doctorProfile.ville || "",
-          presentation: doctorProfile.presentation || "",
-          additional_info: doctorProfile.additional_info || "",
-          horaire_start: doctorProfile.horaire_start || horaireStart,
-          horaire_end: doctorProfile.horaire_end || horaireEnd,
+          address: doctorProfile.adresse || orgProfile.adresse || "",
+          ville: doctorProfile.ville || orgProfile.ville || "",
+          presentation: doctorProfile.presentation || orgProfile.org_presentation || "",
+          additional_info: doctorProfile.additional_info || orgProfile.additional_info || "",
+          horaire_start: doctorProfile.horaire_start || orgProfile.horaire_start || horaireStart,
+          horaire_end: doctorProfile.horaire_end || orgProfile.horaire_end || horaireEnd,
           diplomes: diplomesArray,
           experiences: experiencesArray,
           carte_professionnelle: doctorProfile.carte_professionnelle || "",
           certifications: doctorProfile.certifications || [],
           languages: doctorProfile.languages || [],
           bio: doctorProfile.bio || "",
-          disponible: doctorProfile.disponible ?? true,
+          disponible: doctorProfile.disponible ?? orgProfile.disponible ?? true,
           absence_end_date: doctorProfile.absence_end_date || "",
           jours_disponibles: joursDisponiblesArray,
           moyens_transport: moyensTransportArray,
           moyens_paiement: moyensPaiementArray,
-          informations_pratiques: doctorProfile.informations_pratiques || "",
-          contact_urgence: doctorProfile.contact_urgence || "",
+          informations_pratiques: doctorProfile.informations_pratiques || orgProfile.informations_pratiques || "",
+          contact_urgence: doctorProfile.contact_urgence || orgProfile.contact_urgence || "",
+          services_description: orgProfile.services_description || "",
+          org_presentation: orgProfile.org_presentation || "",
         });
         setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
       } catch (e) {
@@ -373,6 +392,10 @@ const DoctorProfile = () => {
       }
     }
     
+    // Check for organization profile data in resetForm too
+    const orgProfile = user?.cliniqueProfile || user?.pharmacieProfile || user?.parapharmacieProfile || 
+                      user?.laboAnalyseProfile || user?.centreRadiologieProfile || {};
+    
     setForm({
       name: user?.name || "",
       email: user?.email || "",
@@ -384,25 +407,27 @@ const DoctorProfile = () => {
         : doctorProfile.specialty || "",
       other_specialty: doctorProfile.other_specialty || "",
       experience_years: doctorProfile.experience_years || "",
-      address: doctorProfile.adresse || "",
-      ville: doctorProfile.ville || "",
-      presentation: doctorProfile.presentation || "",
-      additional_info: doctorProfile.additional_info || "",
-      horaire_start: doctorProfile.horaire_start || horaireStart,
-      horaire_end: doctorProfile.horaire_end || horaireEnd,
+      address: doctorProfile.adresse || orgProfile.adresse || "",
+      ville: doctorProfile.ville || orgProfile.ville || "",
+      presentation: doctorProfile.presentation || orgProfile.org_presentation || "",
+      additional_info: doctorProfile.additional_info || orgProfile.additional_info || "",
+      horaire_start: doctorProfile.horaire_start || orgProfile.horaire_start || horaireStart,
+      horaire_end: doctorProfile.horaire_end || orgProfile.horaire_end || horaireEnd,
       diplomes: diplomesArray,
       experiences: experiencesArray,
       carte_professionnelle: doctorProfile.carte_professionnelle || "",
       certifications: doctorProfile.certifications || [],
       languages: doctorProfile.languages || [],
       bio: doctorProfile.bio || "",
-      disponible: doctorProfile.disponible ?? true,
+      disponible: doctorProfile.disponible ?? orgProfile.disponible ?? true,
       absence_end_date: doctorProfile.absence_end_date || "",
       jours_disponibles: joursDisponiblesArray,
       moyens_transport: moyensTransportArray,
       moyens_paiement: moyensPaiementArray,
-      informations_pratiques: doctorProfile.informations_pratiques || "",
-      contact_urgence: doctorProfile.contact_urgence || "",
+      informations_pratiques: doctorProfile.informations_pratiques || orgProfile.informations_pratiques || "",
+      contact_urgence: doctorProfile.contact_urgence || orgProfile.contact_urgence || "",
+      services_description: orgProfile.services_description || "",
+      org_presentation: orgProfile.org_presentation || "",
     });
     setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
   };

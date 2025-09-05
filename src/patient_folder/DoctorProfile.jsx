@@ -27,6 +27,7 @@ import {
 import { MdLocationOn, MdEmail } from 'react-icons/md';
 import AppointmentBooking from './AppointmentBooking';
 import api from '../api';
+import { createSlug } from '../utils/slugUtils';
 
 const DoctorProfile = () => {
   const { id } = useParams();
@@ -57,7 +58,7 @@ const DoctorProfile = () => {
         } catch (professionalError) {
           
           // Fallback to universal profile endpoint and other specific endpoints
-          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organisations/${id}`, `/users/${id}`];
+          const endpoints = [`/profiles/${id}`, `/medecins/${id}`, `/organizations/${id}`, `/pharmacies/${id}`, `/users/${id}`];
           
           for (const endpoint of endpoints) {
             try {
@@ -264,7 +265,12 @@ const DoctorProfile = () => {
             {/* Hide RDV button for pharmacies and parapharmacies */}
             {!['pharmacie', 'parapharmacie'].includes(doctor?.role_name || profile?.role_name) && (
               <button
-                onClick={() => navigate(`/rendez-vous/${doctor?.id || profile?.id}`)}
+                onClick={() => {
+                  const doctorName = doctor?.nom_clinique || doctor?.nom_pharmacie || doctor?.nom_parapharmacie || doctor?.nom_labo || doctor?.nom_centre || doctor?.name;
+                  const nameSlug = createSlug(doctorName);
+                  localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: doctor?.id || profile?.id, name: doctorName}));
+                  navigate(`/rendez-vous/${nameSlug}`);
+                }}
                 disabled={profile?.disponible === false || doctor?.disponible === false}
                 className={`px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center ${
                   (profile?.disponible === false || doctor?.disponible === false)

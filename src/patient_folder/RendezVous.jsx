@@ -1,11 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { FaArrowLeft, FaUserMd, FaMapMarkerAlt, FaCalendarAlt, FaClock, FaPhone, FaEnvelope, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { FaArrowLeft, FaUserMd, FaMapMarkerAlt, FaClock, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import api from '../api';
 
 const RendezVous = () => {
-  const { doctorId } = useParams();
+  const { doctorSlug } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [doctorId, setDoctorId] = useState(null);
+  
+  // Day helpers for consistent ordering
+  const dayOrder = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+  const normalizeDay = (d) => {
+    if (!d) return null;
+    const lower = d.toString().trim().toLowerCase();
+    const map = {
+      lundi: 'Lundi',
+      mardi: 'Mardi', 
+      mercredi: 'Mercredi',
+      jeudi: 'Jeudi',
+      vendredi: 'Vendredi',
+      samedi: 'Samedi',
+      dimanche: 'Dimanche',
+    };
+    return map[lower] || null;
+  };
   const [doctor, setDoctor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState('');
@@ -19,6 +38,38 @@ const RendezVous = () => {
     email: '',
     motif: ''
   });
+
+  // Preselect time from ?time=HH:mm query parameter
+  useEffect(() => {
+    const timeParam = searchParams.get('time');
+    if (timeParam) {
+      setSelectedTime(timeParam);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    // Resolve slug to professional ID from localStorage
+    const resolveSlugToId = () => {
+      if (!doctorSlug) return;
+      
+      const storedProfileData = localStorage.getItem(`profile_${doctorSlug}`);
+      if (storedProfileData) {
+        try {
+          const data = JSON.parse(storedProfileData);
+          console.log('📦 Resolved slug to ID:', doctorSlug, '->', data.id);
+          setDoctorId(data.id);
+        } catch (error) {
+          console.error('Error parsing stored profile data:', error);
+          navigate(-1);
+        }
+      } else {
+        console.error('No profile data found for slug:', doctorSlug);
+        navigate(-1);
+      }
+    };
+
+    resolveSlugToId();
+  }, [doctorSlug, navigate]);
 
   useEffect(() => {
     // Check authentication
@@ -68,6 +119,7 @@ const RendezVous = () => {
     const fetchDoctor = async () => {
       try {
         console.log('=== FETCHING PROFESSIONAL DATA FOR RENDEZVOUS ===');
+        console.log('Professional Slug:', doctorSlug);
         console.log('Professional ID:', doctorId);
         
         // Use dedicated rendezvous API endpoint
@@ -122,7 +174,7 @@ const RendezVous = () => {
     if (doctorId) {
       fetchDoctor();
     }
-  }, [doctorId, navigate]);
+  }, [doctorId, navigate, doctorSlug]);
 
   // Fetch booked slots when date is selected
   useEffect(() => {
@@ -156,9 +208,15 @@ const RendezVous = () => {
     console.log('Doctor jours_disponibles:', doctor?.jours_disponibles);
     
     if (doctor?.jours_disponibles && Array.isArray(doctor.jours_disponibles)) {
-      const filtered = doctor.jours_disponibles.filter(day => day && day.trim());
-      if (filtered.length > 0) {
-        doctorWorkingDays = filtered;
+      const filtered = doctor.jours_disponibles
+        .filter(day => day && day.trim())
+        .map(normalizeDay)
+        .filter(Boolean);
+      const uniqueDays = Array.from(new Set(filtered));
+      const sortedDays = uniqueDays.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
+      
+      if (sortedDays.length > 0) {
+        doctorWorkingDays = sortedDays;
         console.log('Using professional selected days:', doctorWorkingDays);
       }
     }
@@ -223,7 +281,7 @@ const RendezVous = () => {
     const currentMinutes = now.getMinutes();
     const isToday = selectedDate === now.toISOString().split('T')[0];
     
-    for (let hour = startHour; hour < endHour; hour++) {
+    for (let hour = startHour; hour <= endHour; hour++) {
       // Add :00 slot
       const timeSlot00 = `${hour.toString().padStart(2, '0')}:00`;
       const isPastTime = isToday && (hour < currentHour || (hour === currentHour && currentMinutes > 0));
@@ -235,16 +293,18 @@ const RendezVous = () => {
         isDisabled: isPastTime || isBooked
       });
       
-      // Add :30 slot
-      const timeSlot30 = `${hour.toString().padStart(2, '0')}:30`;
-      const isPastTime30 = isToday && (hour < currentHour || (hour === currentHour && currentMinutes > 30));
-      const isBooked30 = bookedSlots.includes(timeSlot30);
-      slots.push({
-        time: timeSlot30,
-        isPast: isPastTime30,
-        isBooked: isBooked30,
-        isDisabled: isPastTime30 || isBooked30
-      });
+      // Add :30 slot (but not for the last hour to avoid going beyond end time)
+      if (hour < endHour) {
+        const timeSlot30 = `${hour.toString().padStart(2, '0')}:30`;
+        const isPastTime30 = isToday && (hour < currentHour || (hour === currentHour && currentMinutes > 30));
+        const isBooked30 = bookedSlots.includes(timeSlot30);
+        slots.push({
+          time: timeSlot30,
+          isPast: isPastTime30,
+          isBooked: isBooked30,
+          isDisabled: isPastTime30 || isBooked30
+        });
+      }
     }
     return slots;
   };
@@ -325,6 +385,8 @@ const RendezVous = () => {
   const weekDates = generateWeekDates();
   const currentMonth = weekDates.length > 0 ? weekDates[0].date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
   const timeSlots = generateTimeSlots();
+  const fullAddress = [doctor?.adresse, doctor?.ville].filter(Boolean).join(', ');
+  const mapEmbedUrl = fullAddress ? `https://www.google.com/maps?q=${encodeURIComponent(fullAddress)}&output=embed` : null;
 
   return (
     <div className="min-h-screen bg-blue-50">
@@ -472,6 +534,36 @@ const RendezVous = () => {
                   {doctor.informations_pratiques || "Informations pratiques non renseignées"}
                 </p>
               </div>
+
+              {/* Carte */}
+              <div className="mb-4">
+                <h5 className="text-xs font-medium text-gray-700 mb-1">Carte</h5>
+                <div className="relative h-40 bg-gray-100 rounded overflow-hidden border">
+                  {mapEmbedUrl ? (
+                    <iframe
+                      src={mapEmbedUrl}
+                      title="Carte de l'adresse"
+                      className="w-full h-full border-0"
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                    />
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-gray-400 text-xs">
+                      Adresse indisponible
+                    </div>
+                  )}
+                </div>
+                {fullAddress && (
+                  <a
+                    href={`https://www.google.com/maps?q=${encodeURIComponent(fullAddress)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-block text-[11px] text-blue-600 hover:underline"
+                  >
+                    Ouvrir dans Google Maps
+                  </a>
+                )}
+              </div>
               
               {/* Contact d'urgence */}
               <div className="mb-4">
@@ -486,11 +578,17 @@ const RendezVous = () => {
                 <h5 className="text-xs font-medium text-gray-700 mb-1">Jours disponibles</h5>
                 <div className="flex flex-wrap gap-1">
                   {(() => {
-                    // Use jours_disponibles from API response (now properly fetched)
+                    // Use jours_disponibles from API response with proper ordering
                     if (doctor.jours_disponibles && Array.isArray(doctor.jours_disponibles)) {
-                      const filtered = doctor.jours_disponibles.filter(day => day && day.trim());
-                      if (filtered.length > 0) {
-                        return filtered.map((jour, index) => (
+                      const filtered = doctor.jours_disponibles
+                        .filter(day => day && day.trim())
+                        .map(normalizeDay)
+                        .filter(Boolean);
+                      const uniqueDays = Array.from(new Set(filtered));
+                      const sortedDays = uniqueDays.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
+                      
+                      if (sortedDays.length > 0) {
+                        return sortedDays.map((jour, index) => (
                           <span key={index} className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded">
                             {jour}
                           </span>

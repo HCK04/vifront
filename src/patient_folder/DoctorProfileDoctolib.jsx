@@ -11,12 +11,15 @@ import {
   FaBriefcase,
   FaEuroSign,
   FaClock,
-  FaAccessibleIcon,
   FaCalendarAlt,
-  FaBus
+  FaBus,
+  FaShieldAlt,
+  FaExternalLinkAlt,
+  FaCopy
 } from 'react-icons/fa';
 import api from '../api';
 import AppointmentBooking from './AppointmentBooking';
+import { createSlug } from '../utils/slugUtils';
 
 const DoctorProfile = () => {
   const { nameSlug } = useParams();
@@ -25,6 +28,7 @@ const DoctorProfile = () => {
   const [loading, setLoading] = useState(true);
   const [bookingDialog, setBookingDialog] = useState({ isOpen: false });
   const [activeSection, setActiveSection] = useState('essentiel');
+  const [copied, setCopied] = useState(false);
   
   // Refs for scroll sections
   const essentielRef = useRef(null);
@@ -42,6 +46,7 @@ const DoctorProfile = () => {
         
         if (storedProfileData) {
           const data = JSON.parse(storedProfileData);
+          // removed debug logging
           profileId = data.id;
         }
         
@@ -55,22 +60,46 @@ const DoctorProfile = () => {
         // Try different endpoints based on profile type
         let response;
         try {
-          response = await api.get(`/medecins/${profileId}`);
-        } catch (error) {
-          // If doctor endpoint fails, try organization endpoint
-          if (error.response?.status === 404) {
-            try {
-              response = await api.get(`/organisations/${profileId}`);
-            } catch (orgError) {
-              // If both fail, try generic user endpoint
-              response = await api.get(`/users/${profileId}`);
-            }
-          } else {
-            throw error;
+          // First try clinic endpoint for organizations
+          // removed debug logging
+          response = await api.get(`/clinics/${profileId}`);
+          // removed debug logging
+          // If clinic API returns data, use it
+          if (response.data?.success && response.data?.data) {
+            // removed debug logging
+            // removed debug logging
+            setDoctor(response.data.data);
+            return;
           }
+        } catch (clinicError) {
+          // removed debug logging
+          // If clinic endpoint fails, try professional endpoints
+          try {
+            response = await api.get(`/medecins/${profileId}`);
+          } catch (error) {
+            // If doctor endpoint fails, try pharmacy endpoint
+            if (error.response?.status === 404) {
+              try {
+                // removed debug logging
+                response = await api.get(`/pharmacies/${profileId}`);
+                // removed debug logging
+              } catch (pharmacyError) {
+                try {
+                  response = await api.get(`/organizations/${profileId}`);
+                  // removed debug logging
+                } catch (orgError) {
+                  // If all fail, try generic user endpoint
+                  response = await api.get(`/users/${profileId}`);
+                  // removed debug logging
+                }
+              }
+            } else {
+              throw error;
+            }
+          }
+          // removed debug logging
+          setDoctor(response.data);
         }
-        
-        setDoctor(response.data);
       } catch (error) {
         console.error('Error fetching doctor:', error);
         setDoctor(null);
@@ -86,8 +115,8 @@ const DoctorProfile = () => {
     const handleScroll = () => {
       const sections = [
         { id: 'essentiel', ref: essentielRef },
-        { id: 'carte', ref: carteRef },
         { id: 'presentation', ref: presentationRef },
+        { id: 'carte', ref: carteRef },
         { id: 'horaires', ref: horairesRef }
       ];
 
@@ -128,10 +157,86 @@ const DoctorProfile = () => {
 
   const profile = doctor;
 
+  // Helper: robustly parse array fields that may be JSON strings, arrays, or comma-separated strings
+  const parseArray = (value) => {
+    if (value == null) return [];
+    if (Array.isArray(value)) return value.filter(Boolean);
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return [];
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.filter(Boolean);
+      } catch (e) {
+        // not JSON, fall through
+      }
+      if (trimmed.includes(',')) {
+        return trimmed.split(',').map(s => s.trim()).filter(Boolean);
+      }
+      if (trimmed.startsWith('["') && trimmed.endsWith('"]')) {
+        return [trimmed.slice(2, -2)].filter(Boolean);
+      }
+      return [trimmed];
+    }
+    return [];
+  };
+
+  // Day helpers
+  const dayOrder = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+  const normalizeDay = (d) => {
+    if (!d) return null;
+    const lower = d.toString().trim().toLowerCase();
+    const map = {
+      lundi: 'Lundi',
+      mardi: 'Mardi',
+      mercredi: 'Mercredi',
+      jeudi: 'Jeudi',
+      vendredi: 'Vendredi',
+      samedi: 'Samedi',
+      dimanche: 'Dimanche',
+    };
+    return map[lower] || null;
+  };
+
+  // Phone helpers
+  const formatPhoneForTel = (phone) => {
+    if (!phone) return '';
+    return phone.toString().replace(/[^\d+]/g, '');
+  };
+
+  // Time formatting helper (HH:mm)
+  const formatTime = (t) => {
+    if (!t) return '';
+    const s = t.toString().trim();
+    // Match H, HH, H:mm, HH:mm, H:mm:ss, HH:mm:ss
+    const m = s.match(/^(\d{1,2})(?::(\d{1,2}))?(?::\d{1,2})?$/);
+    if (m) {
+      const hh = String(Math.min(23, parseInt(m[1], 10))).padStart(2, '0');
+      const mm = String(Math.min(59, parseInt(m[2] ?? '0', 10))).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+    return s;
+  };
+
+  // Address helpers for map embed and actions
+  const fullAddress = [profile?.adresse, profile?.ville || doctor?.ville].filter(Boolean).join(', ');
+  const mapEmbedUrl = fullAddress ? `https://www.google.com/maps?q=${encodeURIComponent(fullAddress)}&output=embed` : null;
+
+  const handleCopyAddress = async () => {
+    try {
+      if (!fullAddress) return;
+      await navigator.clipboard.writeText(fullAddress);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (e) {
+      // best effort; ignore
+    }
+  };
+
   const tabs = [
     { id: 'essentiel', label: "L'essentiel" },
-    { id: 'carte', label: 'Carte' },
     { id: 'presentation', label: 'Présentation' },
+    { id: 'carte', label: 'Carte' },
     { id: 'horaires', label: 'Horaires' }
   ];
 
@@ -157,19 +262,37 @@ const DoctorProfile = () => {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-gray-50">
       {/* Doctolib-style Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-40">
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
         <div className="max-w-6xl mx-auto px-4">
           <div className="flex items-center justify-between h-16">
-            {/* Back Button */}
-            <button
-              onClick={() => navigate(-1)}
-              className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
-            >
-              <FaArrowLeft className="w-4 h-4" />
-              <span className="font-medium">Retour</span>
-            </button>
+            {/* Back Button and Logo */}
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => navigate(-1)}
+                className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
+              >
+                <FaArrowLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">Retour</span>
+              </button>
+              
+              <div className="h-6 w-px bg-gray-300 hidden sm:block" />
+              
+              <button
+                onClick={() => navigate('/')}
+                className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+              >
+                <img
+                  src="/visante.png"
+                  alt="Vi-santé logo"
+                  className="h-8 w-auto"
+                />
+                <span className="text-xl font-bold text-blue-600 hidden sm:inline">
+                  Vi-santé
+                </span>
+              </button>
+            </div>
 
             {/* Navigation Tabs - Flat Design */}
             <nav className="hidden md:flex space-x-6">
@@ -192,7 +315,12 @@ const DoctorProfile = () => {
             {/* Hide RDV button for pharmacies and parapharmacies */}
             {!['pharmacie', 'parapharmacie'].includes(profile?.role_name || profile?.type) && (
               <button
-                onClick={() => navigate(`/rendez-vous/${doctor?.id}`)}
+                onClick={() => {
+                  const doctorName = doctor?.nom_clinique || doctor?.nom_pharmacie || doctor?.org_name || profile?.nom_pharmacie || doctor?.name;
+                  const nameSlug = createSlug(doctorName);
+                  localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: doctor?.id, name: doctorName}));
+                  navigate(`/rendez-vous/${nameSlug}`);
+                }}
                 disabled={profile?.disponible === false}
                 className={`px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
                   profile?.disponible === false
@@ -259,10 +387,12 @@ const DoctorProfile = () => {
               <div className="flex items-start justify-between">
                 <div>
                   <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                    {doctor.name}
+                    {doctor.nom_clinique || doctor.nom_pharmacie || doctor.org_name || profile?.nom_pharmacie || doctor.name}
                   </h1>
                   <p className="text-xl text-blue-600 font-semibold mb-3">
-                    {(() => {
+                    {doctor.nom_clinique ? 'Clinique' : 
+                     doctor.nom_pharmacie || doctor.type === 'pharmacie' ? 'Pharmacie' :
+                     doctor.org_name ? 'Organisation' : (() => {
                       let specialty = profile?.specialty || doctor.role || 'Professionnel de santé';
                       if (typeof specialty === 'string') {
                         // Remove brackets and quotes if present
@@ -350,10 +480,13 @@ const DoctorProfile = () => {
                     <div>
                       <div className="font-medium text-gray-900">Horaires</div>
                       <div className="text-gray-600">
-                        {profile?.horaire_start && profile?.horaire_end 
-                          ? `${profile.horaire_start} - ${profile.horaire_end}`
-                          : 'Non spécifiés'
-                        }
+                        {profile?.horaire_start && profile?.horaire_end ? (
+                          <span className="inline-flex items-center bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-medium">
+                            {formatTime(profile.horaire_start)} - {formatTime(profile.horaire_end)}
+                          </span>
+                        ) : (
+                          'Non spécifiés'
+                        )}
                       </div>
                     </div>
                   </div>
@@ -382,172 +515,25 @@ const DoctorProfile = () => {
                       <FaPhone className="w-4 h-4 mr-3 text-gray-500" />
                       <div>
                         <div className="font-medium text-gray-900">Téléphone</div>
-                        <div className="text-gray-600">{profile.phone}</div>
+                        <div className="text-gray-600"><a href={`tel:${formatPhoneForTel(profile.phone)}`} className="hover:underline">{profile.phone}</a></div>
+                      </div>
+                    </div>
+                  )}
+                  {(doctor.nom_pharmacie || doctor.type === 'pharmacie') && typeof doctor.guard !== 'undefined' && (
+                    <div className="flex items-center">
+                      <FaShieldAlt className="w-4 h-4 mr-3 text-gray-500" />
+                      <div>
+                        <div className="font-medium text-gray-900">Pharmacie de garde</div>
+                        <div className={`text-sm font-medium ${
+                          doctor.guard ? 'text-green-600' : 'text-gray-600'
+                        }`}>
+                          {doctor.guard ? 'Oui' : 'Non'}
+                        </div>
                       </div>
                     </div>
                   )}
                 </div>
               </div>
-            </div>
-
-
-            {/* Expertises et actes */}
-            <div className="bg-white border border-gray-200 p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">Expertises et actes</h3>
-              {profile?.specialty ? (
-                <div className="flex flex-wrap gap-3">
-                  {(() => {
-                    let specialties = [];
-                    try {
-                      let rawSpecialty = profile.specialty;
-                      
-                      // Handle string that looks like an array: '["Kinésithérapie neurologique"]'
-                      if (typeof rawSpecialty === 'string') {
-                        // Remove outer brackets and quotes if present
-                        if (rawSpecialty.startsWith('["') && rawSpecialty.endsWith('"]')) {
-                          rawSpecialty = rawSpecialty.slice(2, -2);
-                          specialties = [rawSpecialty];
-                        } else if (rawSpecialty.startsWith('[') && rawSpecialty.endsWith(']')) {
-                          // Try to parse as JSON array
-                          specialties = JSON.parse(rawSpecialty);
-                        } else {
-                          specialties = [rawSpecialty];
-                        }
-                      } else if (Array.isArray(rawSpecialty)) {
-                        specialties = rawSpecialty;
-                      } else {
-                        specialties = [rawSpecialty];
-                      }
-                    } catch (e) {
-                      // Fallback: treat as plain string
-                      let cleanSpecialty = profile.specialty;
-                      if (typeof cleanSpecialty === 'string') {
-                        // Remove brackets and quotes manually
-                        cleanSpecialty = cleanSpecialty.replace(/^\["/, '').replace(/"\]$/, '');
-                      }
-                      specialties = [cleanSpecialty];
-                    }
-                    return specialties.map((spec, index) => (
-                      <span key={index} className="bg-blue-100 text-blue-800 px-4 py-2 rounded-full text-sm font-medium border border-blue-200">
-                        {spec}
-                      </span>
-                    ));
-                  })()
-                  }
-                </div>
-              ) : (
-                <p className="text-gray-500">Spécialités non spécifiées</p>
-              )}
-              <button className="text-blue-600 hover:underline mt-3 text-sm">▾ Voir plus</button>
-            </div>
-          </div>
-        </section>
-
-        {/* Carte Section - Doctolib Style */}
-        <section ref={carteRef} id="carte" className="scroll-mt-24">
-          <div className="bg-white border border-gray-200 overflow-hidden">
-            {/* Map */}
-            <div className="bg-gray-200 h-80 flex items-center justify-center">
-              <div className="text-center text-gray-500">
-                <FaMapMarkerAlt className="w-12 h-12 mx-auto mb-3" />
-                <p className="text-lg font-medium">Carte interactive</p>
-                <p className="text-sm">{profile?.adresse}, {profile?.ville || doctor.ville}</p>
-              </div>
-            </div>
-            
-            <div className="p-6 space-y-6">
-              {/* Moyens de transport - Real Data */}
-              {profile?.moyens_transport && (
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
-                    <FaBus className="w-5 h-5 mr-3 text-blue-600" />
-                    Moyens de transport
-                  </h3>
-                  <div className="space-y-1">
-                    {(() => {
-                      let transports = [];
-                      try {
-                        transports = typeof profile.moyens_transport === 'string' 
-                          ? JSON.parse(profile.moyens_transport) 
-                          : profile.moyens_transport;
-                      } catch (e) {
-                        transports = [];
-                      }
-                      return transports.map((transport, index) => (
-                        <div key={index} className="text-gray-700 ml-8">
-                          {transport}
-                        </div>
-                      ));
-                    })()
-                    }
-                  </div>
-                </div>
-              )}
-
-              {/* Moyens de paiement - Real Data */}
-              {profile?.moyens_paiement && (
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
-                    <FaEuroSign className="w-5 h-5 mr-3 text-green-600" />
-                    Moyens de paiement
-                  </h3>
-                  <div className="space-y-1">
-                    {(() => {
-                      let paiements = [];
-                      try {
-                        paiements = typeof profile.moyens_paiement === 'string' 
-                          ? JSON.parse(profile.moyens_paiement) 
-                          : profile.moyens_paiement;
-                      } catch (e) {
-                        paiements = [];
-                      }
-                      return paiements.map((paiement, index) => (
-                        <div key={index} className="text-gray-700 ml-8">
-                          {paiement}
-                        </div>
-                      ));
-                    })()
-                    }
-                  </div>
-                </div>
-              )}
-
-              {/* Informations pratiques - Real Data */}
-              {profile?.informations_pratiques && (
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-3">Informations pratiques</h3>
-                  <div className="text-gray-700">
-                    <p>{profile.informations_pratiques}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Contact d'urgence - Real Data */}
-              {profile?.contact_urgence && (
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-3">Contact d'urgence</h3>
-                  <div className="flex items-center text-gray-700">
-                    <FaPhone className="w-4 h-4 mr-3 text-red-600" />
-                    <span>{profile.contact_urgence}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* RDV patients suivis uniquement - Real Data */}
-              {profile?.rdv_patients_suivis_uniquement !== undefined && (
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-3">Politique de rendez-vous</h3>
-                  <div className="flex items-center text-gray-700">
-                    <FaCheckCircle className={`w-4 h-4 mr-3 ${profile.rdv_patients_suivis_uniquement ? 'text-orange-600' : 'text-green-600'}`} />
-                    <span>
-                      {profile.rdv_patients_suivis_uniquement 
-                        ? 'Rendez-vous réservés aux patients déjà suivis'
-                        : 'Accepte de nouveaux patients'
-                      }
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </section>
@@ -555,94 +541,327 @@ const DoctorProfile = () => {
         {/* Presentation Section - Doctolib Style */}
         <section ref={presentationRef} id="presentation" className="scroll-mt-24">
           <div className="space-y-6">
-            {/* Presentation text */}
-            {profile?.presentation && (
+            {/* Présentation text */}
+            {(doctor.org_presentation || doctor.clinic_presentation || doctor.presentation) && (
               <div className="bg-white border border-gray-200 p-6">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">Présentation</h3>
-                <p className="text-gray-700 leading-relaxed text-base">{profile.presentation}</p>
+                <p className="text-gray-700 leading-relaxed">
+                  {doctor.org_presentation || doctor.clinic_presentation || doctor.presentation}
+                </p>
+              </div>
+            )}
+
+            {/* Description */}
+            {doctor.description && (
+              <div className="bg-white border border-gray-200 p-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Description</h3>
+                <p className="text-gray-700 leading-relaxed">{doctor.description}</p>
+              </div>
+            )}
+
+            {/* Services description (clinic or general) */}
+            {doctor.clinic_services_description && (
+              <div className="bg-white border border-gray-200 p-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Services de la clinique</h3>
+                <p className="text-gray-700 leading-relaxed">{doctor.clinic_services_description}</p>
+              </div>
+            )}
+            {!doctor.clinic_services_description && doctor.services_description && (
+              <div className="bg-white border border-gray-200 p-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Description des services</h3>
+                <p className="text-gray-700 leading-relaxed">{doctor.services_description}</p>
+              </div>
+            )}
+
+            {/* Services list */}
+            {doctor.services && (
+              <div className="bg-white border border-gray-200 p-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Services disponibles</h3>
+                <div className="flex flex-wrap gap-3">
+                  {(() => {
+                    let services = [];
+                    try {
+                      if (typeof doctor.services === 'string') {
+                        services = JSON.parse(doctor.services);
+                      } else if (Array.isArray(doctor.services)) {
+                        services = doctor.services;
+                      }
+                    } catch (e) {
+                      services = typeof doctor.services === 'string' ? [doctor.services] : [];
+                    }
+                    return services.map((service, index) => (
+                      <span key={index} className="bg-green-100 text-green-800 px-4 py-2 rounded-full text-sm font-medium border border-green-200">
+                        {service}
+                      </span>
+                    ));
+                  })()}
+                </div>
+              </div>
+            )}
+
+            {/* Vacation mode info */}
+            {doctor.vacation_mode === 1 && (
+              <div className="bg-white border border-red-200 p-6">
+                <h3 className="text-xl font-bold text-red-700 mb-4">Mode vacances</h3>
+                <p className="text-red-600">Cet établissement est actuellement en mode vacances.</p>
+                {doctor.vacation_auto_reactivate_date && (
+                  <p className="text-gray-700 mt-2">Réouverture prévue le: {new Date(doctor.vacation_auto_reactivate_date).toLocaleDateString('fr-FR')}</p>
+                )}
+              </div>
+            )}
+
+            {/* Informations complémentaires */}
+            {doctor.additional_info && (
+              <div className="bg-white border border-gray-200 p-6">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Informations complémentaires</h3>
+                <p className="text-gray-700 leading-relaxed">{doctor.additional_info}</p>
               </div>
             )}
 
             {/* Diplomas */}
-            {profile?.diplomes && Array.isArray(profile.diplomes) && profile.diplomes.length > 0 && (
-              <div className="bg-white border border-gray-200 p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
-                  <FaGraduationCap className="mr-3 text-blue-600 w-5 h-5" />
-                  Études et diplômes
-                </h3>
-                <div className="space-y-4">
-                  {profile.diplomes.map((diplome, index) => (
-                    <div key={index} className="border-l-4 border-blue-500 pl-4">
-                      <div className="font-semibold text-gray-900">{diplome.nom || diplome.title}</div>
-                      <div className="text-gray-600">{diplome.etablissement || diplome.institution || diplome.universite}</div>
-                      {(diplome.annee || diplome.year) && <div className="text-gray-500 text-sm">{diplome.annee || diplome.year}</div>}
-                    </div>
-                  ))}
+            {(() => {
+              let diplomas = [];
+              try {
+                if (typeof profile?.diplomes === 'string') {
+                  diplomas = JSON.parse(profile.diplomes);
+                } else if (Array.isArray(profile?.diplomes)) {
+                  diplomas = profile.diplomes;
+                }
+              } catch (e) {
+                diplomas = [];
+              }
+              if (!diplomas || diplomas.length === 0) return null;
+              return (
+                <div className="bg-white border border-gray-200 p-6">
+                  <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                    <FaGraduationCap className="mr-3 text-blue-600 w-5 h-5" />
+                    Études et diplômes
+                  </h3>
+                  <div className="space-y-4">
+                    {diplomas.map((diplome, index) => (
+                      <div key={index} className="border-l-4 border-blue-500 pl-4">
+                        <div className="font-semibold text-gray-900">{diplome?.nom || diplome?.title}</div>
+                        <div className="text-gray-600">{diplome?.etablissement || diplome?.institution || diplome?.universite}</div>
+                        {(diplome?.annee || diplome?.year) && <div className="text-gray-500 text-sm">{diplome?.annee || diplome?.year}</div>}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-
+              );
+            })()}
 
             {/* Experience */}
-            {profile?.experiences && (
-              typeof profile.experiences === 'string' ? 
-                JSON.parse(profile.experiences).length > 0 : 
-                Array.isArray(profile.experiences) && profile.experiences.length > 0
-            ) && (
-              <div className="bg-white border border-gray-200 p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
-                  <FaBriefcase className="mr-3 text-green-600 w-5 h-5" />
-                  Expériences
-                </h3>
-                <div className="space-y-4">
-                  {(typeof profile.experiences === 'string' ? JSON.parse(profile.experiences) : profile.experiences).map((exp, index) => {
-                    // Parse experience data if it's a string
-                    let experienceData = exp;
-                    if (typeof exp === 'string') {
-                      try {
-                        experienceData = JSON.parse(exp);
-                      } catch (e) {
-                        console.error('Error parsing experience:', e);
-                        return null;
+            {(() => {
+              let experiences = [];
+              try {
+                if (typeof profile?.experiences === 'string') {
+                  experiences = JSON.parse(profile.experiences);
+                } else if (Array.isArray(profile?.experiences)) {
+                  experiences = profile.experiences;
+                }
+              } catch (e) {
+                experiences = [];
+              }
+              if (!experiences || experiences.length === 0) return null;
+              return (
+                <div className="bg-white border border-gray-200 p-6">
+                  <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                    <FaBriefcase className="mr-3 text-green-600 w-5 h-5" />
+                    Expériences
+                  </h3>
+                  <div className="space-y-4">
+                    {experiences.map((exp, index) => {
+                      // Parse experience data if it's a nested string
+                      let experienceData = exp;
+                      if (typeof exp === 'string') {
+                        try {
+                          experienceData = JSON.parse(exp);
+                        } catch (e) {
+                          console.error('Error parsing experience:', e);
+                          return null;
+                        }
                       }
-                    }
-                    
-                    // Format date period
-                    let periode = '';
-                    if (experienceData.dateDebut) {
-                      const startYear = new Date(experienceData.dateDebut).getFullYear();
-                      if (experienceData.dateFin) {
-                        const endYear = new Date(experienceData.dateFin).getFullYear();
-                        periode = `${startYear} - ${endYear}`;
-                      } else {
-                        periode = `${startYear} - Présent`;
+                      
+                      // Format date period
+                      let periode = '';
+                      if (experienceData.dateDebut) {
+                        const startYear = new Date(experienceData.dateDebut).getFullYear();
+                        if (experienceData.dateFin) {
+                          const endYear = new Date(experienceData.dateFin).getFullYear();
+                          periode = `${startYear} - ${endYear}`;
+                        } else {
+                          periode = `${startYear} - Présent`;
+                        }
+                      } else if (experienceData.periode && experienceData.periode !== '111111111111111111') {
+                        periode = experienceData.periode;
+                      } else if (experienceData.period) {
+                        periode = experienceData.period;
                       }
-                    } else if (experienceData.periode && experienceData.periode !== '111111111111111111') {
-                      periode = experienceData.periode;
-                    } else if (experienceData.period) {
-                      periode = experienceData.period;
+                      
+                      return (
+                        <div key={index} className="border-l-4 border-green-500 pl-4">
+                          <div className="font-semibold text-gray-900">{experienceData.poste || experienceData.position}</div>
+                          <div className="text-gray-600">{experienceData.etablissement || experienceData.institution}</div>
+                          {experienceData.description && (
+                            <div className="text-gray-600 text-sm mt-1">{experienceData.description}</div>
+                          )}
+                          {periode && <div className="text-gray-500 text-sm mt-1">{periode}</div>}
+                        </div>
+                      );
+                    }).filter(Boolean)}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Gallery */}
+            <div className="bg-white border border-gray-200 p-6">
+              <h3 className="text-xl font-bold text-gray-900 mb-4">Galerie</h3>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {(() => {
+                  let gallery = [];
+                  try {
+                    if (typeof doctor.gallery === 'string') {
+                      gallery = JSON.parse(doctor.gallery);
+                    } else if (Array.isArray(doctor.gallery)) {
+                      gallery = doctor.gallery;
                     }
-                    
+                  } catch (e) {
+                    gallery = [];
+                  }
+                  
+                  // If no gallery images, show placeholder that takes full width
+                  if (!gallery || gallery.length === 0) {
                     return (
-                      <div key={index} className="border-l-4 border-green-500 pl-4">
-                        <div className="font-semibold text-gray-900">{experienceData.poste || experienceData.position}</div>
-                        <div className="text-gray-600">{experienceData.etablissement || experienceData.institution}</div>
-                        {experienceData.description && (
-                          <div className="text-gray-600 text-sm mt-1">{experienceData.description}</div>
-                        )}
-                        {periode && <div className="text-gray-500 text-sm mt-1">{periode}</div>}
+                      <div className="col-span-full bg-white rounded-lg overflow-hidden shadow-sm">
+                        <img src={require('../styles/placeholdernoimg.jpg')} alt="Placeholder" className="w-full h-48 object-cover" />
                       </div>
                     );
-                  }).filter(Boolean)}
-                </div>
+                  }
+                  
+                  return gallery.map((image, index) => (
+                    <div key={index} className="bg-white rounded-lg overflow-hidden shadow-sm">
+                      <img src={image} alt={`Gallery ${index + 1}`} className="w-full h-32 object-cover" />
+                    </div>
+                  ));
+                })()}
               </div>
-            )}
+            </div>
 
-            {!profile?.presentation && !profile?.diplomes && !profile?.experiences && (
+            {/* Fallback if no presentation content at all */}
+            {!doctor?.clinic_presentation && !doctor?.presentation && !doctor?.org_presentation && !doctor?.description && !profile?.diplomes && !profile?.experiences && (
               <div className="bg-white border border-gray-200 p-8 text-center">
                 <p className="text-gray-500">Aucune information de présentation disponible</p>
               </div>
             )}
+          </div>
+        </section>
+
+        {/* Carte Section - Doctolib Style */}
+        <section ref={carteRef} id="carte" className="scroll-mt-24">
+          <div className="bg-white border border-gray-200 overflow-hidden">
+            {/* Map */}
+            <div className="relative h-80 bg-gray-100">
+              {mapEmbedUrl ? (
+                <iframe
+                  src={mapEmbedUrl}
+                  title="Carte de l'adresse"
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              ) : (
+                <div className="h-full flex items-center justify-center text-center text-gray-500">
+                  <div>
+                    <FaMapMarkerAlt className="w-12 h-12 mx-auto mb-3" />
+                    <p className="text-lg font-medium">Adresse indisponible</p>
+                  </div>
+                </div>
+              )}
+              {fullAddress && (
+                <div className="absolute top-3 right-3 z-10">
+                  <a
+                    href={`https://www.google.com/maps?q=${encodeURIComponent(fullAddress)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center px-2 py-1.5 bg-white/90 hover:bg-white border border-gray-200 rounded-md text-xs font-medium shadow-sm transition-colors"
+                  >
+                    <FaExternalLinkAlt className="w-3 h-3 mr-1.5" />
+                    Ouvrir dans Google Maps
+                  </a>
+                </div>
+              )}
+            </div>
+            
+            <div className="p-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+                {/* Moyens de transport - Real Data */}
+                {profile?.moyens_transport && (
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
+                      <FaBus className="w-5 h-5 mr-3 text-blue-600" />
+                      Moyens de transport
+                    </h3>
+                    <div className="space-y-1">
+                      {parseArray(profile?.moyens_transport).map((transport, index) => (
+                        <div key={index} className="text-gray-700">
+                          {transport}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Moyens de paiement - Real Data */}
+                {profile?.moyens_paiement && (
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
+                      <FaEuroSign className="w-5 h-5 mr-3 text-green-600" />
+                      Moyens de paiement
+                    </h3>
+                    <div className="space-y-1">
+                      {parseArray(profile?.moyens_paiement).map((paiement, index) => (
+                        <div key={index} className="text-gray-700">
+                          {paiement}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Informations pratiques - Real Data */}
+                {profile?.informations_pratiques && (
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 mb-3">Informations pratiques</h3>
+                    <div className="text-gray-700">
+                      <p>{profile.informations_pratiques}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Contact d'urgence - Real Data */}
+                {profile?.contact_urgence && (
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 mb-3">Contact d'urgence</h3>
+                    <div className="flex items-center text-gray-700">
+                      <FaPhone className="w-4 h-4 mr-3 text-red-600" />
+                      <a href={`tel:${formatPhoneForTel(profile.contact_urgence)}`} className="text-blue-600 hover:underline">
+                        {profile.contact_urgence}
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center text-gray-700 mt-6">
+                <FaCheckCircle className={`w-4 h-4 mr-3 ${profile?.rdv_patients_suivis_uniquement ? 'text-orange-600' : 'text-green-600'}`} />
+                <span>
+                  {profile?.rdv_patients_suivis_uniquement 
+                    ? 'Rendez-vous réservés aux patients déjà suivis'
+                    : 'Accepte de nouveaux patients'
+                  }
+                </span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -658,19 +877,11 @@ const DoctorProfile = () => {
               {(profile?.horaires || (profile?.horaire_start && profile?.horaire_end)) && (
                 <div>
                   <h4 className="font-semibold text-gray-900 mb-2">Horaires généraux</h4>
-                  {profile?.horaires && (
-                    <p className="text-gray-700">
-                      {typeof profile.horaires === 'object' && profile.horaires.start && profile.horaires.end 
-                        ? `${profile.horaires.start} - ${profile.horaires.end}`
-                        : typeof profile.horaires === 'string' 
-                        ? profile.horaires
-                        : 'Horaires disponibles'
-                      }
-                    </p>
-                  )}
                   {profile?.horaire_start && profile?.horaire_end && (
                     <p className="text-gray-700">
-                      {profile.horaire_start} - {profile.horaire_end}
+                      <span className="inline-flex items-center bg-purple-50 text-purple-700 px-2.5 py-1 rounded-full font-medium">
+                        {formatTime(profile.horaire_start)} - {formatTime(profile.horaire_end)}
+                      </span>
                     </p>
                   )}
                 </div>
@@ -682,22 +893,51 @@ const DoctorProfile = () => {
                   <h4 className="font-semibold text-gray-900 mb-2">Jours de consultation</h4>
                   <div className="flex flex-wrap gap-2">
                     {(() => {
-                      let jours = [];
-                      try {
-                        jours = typeof profile.jours_disponibles === 'string' 
-                          ? JSON.parse(profile.jours_disponibles) 
-                          : profile.jours_disponibles;
-                      } catch (e) {
-                        jours = [];
-                      }
-                      return jours.map((jour, index) => (
+                      const jours = parseArray(profile?.jours_disponibles)
+                        .map(normalizeDay)
+                        .filter(Boolean);
+                      const uniqJours = Array.from(new Set(jours));
+                      const sortedJours = uniqJours.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
+                      return sortedJours.map((jour, index) => (
                         <span key={index} className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
                           {jour}
                         </span>
                       ));
-                    })()
-                    }
+                    })()}
                   </div>
+                </div>
+              )}
+              
+              {/* Planning hebdomadaire */}
+              {((profile?.horaire_start && profile?.horaire_end) || profile?.jours_disponibles) && (
+                <div>
+                  <h4 className="font-semibold text-gray-900 mb-2">Planning hebdomadaire</h4>
+                  {(() => {
+                    const joursSet = new Set(
+                      parseArray(profile?.jours_disponibles)
+                        .map(normalizeDay)
+                        .filter(Boolean)
+                    );
+                    return (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
+                        {dayOrder.map((day) => {
+                          const isOpen = joursSet.has(day);
+                          return (
+                            <div key={day} className={`border rounded-md p-2 text-sm ${isOpen ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+                              <div className="font-medium text-gray-900">{day}</div>
+                              <div className={`${isOpen ? 'text-green-700' : 'text-gray-500'} text-xs`}>
+                                {isOpen
+                                  ? (profile?.horaire_start && profile?.horaire_end
+                                      ? `${formatTime(profile.horaire_start)} - ${formatTime(profile.horaire_end)}`
+                                      : 'Ouvert')
+                                  : 'Fermé'}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
               
@@ -724,8 +964,7 @@ const DoctorProfile = () => {
             </div>
           </div>
         </section>
-
-      </main>
+        </main>
 
       {/* Appointment Booking Modal */}
       {bookingDialog.isOpen && (

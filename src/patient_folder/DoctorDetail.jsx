@@ -40,7 +40,7 @@ const DoctorDetail = () => {
           doctorData = res.data;
         } catch (professionalError) {
           // Fallback chain for different profile types
-          const endpoints = [`/medecins/${id}`, `/organisations/${id}`, `/profiles/${id}`];
+          const endpoints = [`/medecins/${id}`, `/organizations/${id}`, `/profiles/${id}`];
           
           for (const endpoint of endpoints) {
             try {
