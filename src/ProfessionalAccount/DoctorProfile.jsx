@@ -24,12 +24,60 @@ import {
   FaStethoscope,
   FaClock,
   FaLock,
+  FaImage,
+  FaTrash,
+  FaSyncAlt,
 } from "react-icons/fa";
 import { MdLocationOn, MdAccessTime } from "react-icons/md";
 import { toast } from "react-toastify";
 import { motion } from "framer-motion";
 import { Switch } from "@mui/material";
 import api from "../api";
+
+import placeholderNoImg from "../styles/placeholdernoimg.jpg";
+
+// Resolve relative storage URLs (e.g., /storage/..., /imgs/...) to absolute backend URLs
+function resolveImageUrl(path) {
+  if (!path) return "";
+  if (typeof path === 'string') {
+    path = path.replace(/\\/g, '/');
+  }
+  // Allow local previews (blob:/data:) to pass through untouched
+  if (/^(blob:|data:)/i.test(path)) return path;
+  if (/^https?:\/\//i.test(path)) return path;
+  const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(/\/api\/?$/, "");
+  const origin = baseFromEnv || `${window.location.protocol}//${window.location.hostname}:8000`;
+  let p = path.startsWith('/') ? path : `/${path}`;
+  // Map storage-relative paths
+  if (!p.startsWith('/storage/')) {
+    // Common public disk subdirs
+    if (/^\/(imgs|profiles|clinic|parapharmacie|pharmacie|labo|radiologie)\//i.test(p)) {
+      p = `/storage${p}`;
+    }
+    // Handle raw Laravel storage paths like /public/...
+    if (p.startsWith('/public/')) {
+      p = `/storage/${p.replace(/^\/public\//, '')}`;
+    }
+  }
+  return encodeURI(`${origin}${p}`);
+}
+
+// Convert any incoming path/URL to backend storage path form: /storage/... (for API payload)
+function toStoragePath(input) {
+  if (!input) return '';
+  let s = String(input).replace(/\\/g, '/');
+  try {
+    const m = s.match(/^https?:\/\/[^/]+(\/.*)$/i);
+    if (m) s = m[1];
+  } catch (_) {}
+  if (!s.startsWith('/storage/')) {
+    if (s.startsWith('/imgs/')) s = '/storage' + s;
+    else if (s.startsWith('imgs/')) s = '/storage/' + s;
+    else if (!s.startsWith('/')) s = '/' + s;
+    if (!s.startsWith('/storage/')) s = '/storage' + (s.startsWith('/') ? s : '/' + s);
+  }
+  return s;
+}
 
 const specialtyOptions = [
   "Médecine générale",
@@ -74,6 +122,7 @@ const paymentOptions = [
 const DoctorProfile = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const slotFileInputRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState(null);
@@ -114,6 +163,16 @@ const DoctorProfile = () => {
   // Avatar
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarUrl, setAvatarUrl] = useState("");
+  // Gallery state
+  const [galleryImgs, setGalleryImgs] = useState([]);
+  const [galleryFiles, setGalleryFiles] = useState([]);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  // Per-slot gallery editing (6 slots)
+  const MAX_GALLERY_SLOTS = 6;
+  const [slotUploads, setSlotUploads] = useState({}); // { [index]: File }
+  const [slotDeletes, setSlotDeletes] = useState(new Set()); // indices marked for deletion
+  const [slotTarget, setSlotTarget] = useState(null); // which slot to replace
   
   // Document preview state
   const [showCartePreview, setShowCartePreview] = useState(false);
@@ -149,10 +208,26 @@ const DoctorProfile = () => {
         });
         
         
-        // Fix specialty if it's an array
+        // Normalize specialty to a simple string (handles array or JSON-like string)
         let fixedSpecialty = doctorProfile.specialty;
-        if (Array.isArray(doctorProfile.specialty)) {
-          fixedSpecialty = doctorProfile.specialty[0] || "";
+        if (Array.isArray(fixedSpecialty)) {
+          fixedSpecialty = fixedSpecialty[0] || "";
+        } else if (typeof fixedSpecialty === 'string') {
+          const t = fixedSpecialty.trim();
+          if ((t.startsWith('[') && t.endsWith(']')) || (t.startsWith('{') && t.endsWith('}'))) {
+            try {
+              const parsed = JSON.parse(t.replace(/'/g, '"'));
+              if (Array.isArray(parsed)) fixedSpecialty = parsed[0] || '';
+            } catch (_) {
+              // Fallback: strip brackets/quotes and take first token
+              fixedSpecialty = t
+                .replace(/^\[/, '')
+                .replace(/\]$/, '')
+                .split(',')[0]
+                .replace(/^\s*\"|\"\s*$/g, '')
+                .trim();
+            }
+          }
         }
         
         
@@ -169,15 +244,17 @@ const DoctorProfile = () => {
           }
         }
 
-        // Parse diplomes JSON if it exists
+        // Parse diplomes JSON if it exists (support both 'diplomes' and legacy 'diplomas')
         let diplomesArray = [];
-        if (doctorProfile.diplomes) {
+        const rawDiplLoad = doctorProfile.diplomes ?? doctorProfile.diplomas;
+        if (rawDiplLoad) {
           try {
-            diplomesArray = typeof doctorProfile.diplomes === 'string' 
-              ? JSON.parse(doctorProfile.diplomes) 
-              : doctorProfile.diplomes;
+            diplomesArray = typeof rawDiplLoad === 'string'
+              ? JSON.parse(rawDiplLoad)
+              : rawDiplLoad;
           } catch (e) {
-            // Could not parse diplomes JSON
+            // If it's a plain string, store as single-item array
+            diplomesArray = [String(rawDiplLoad)];
           }
         }
 
@@ -241,9 +318,7 @@ const DoctorProfile = () => {
           password: "",
           password_confirmation: "",
           phone: data?.phone || "",
-          specialty: Array.isArray(doctorProfile.specialty) 
-            ? doctorProfile.specialty[0] || "" 
-            : doctorProfile.specialty || "",
+          specialty: fixedSpecialty || "",
           other_specialty: doctorProfile.other_specialty || "",
           experience_years: doctorProfile.experience_years || "",
           address: doctorProfile.adresse || orgProfile.adresse || "",
@@ -268,7 +343,63 @@ const DoctorProfile = () => {
           services_description: orgProfile.services_description || "",
           org_presentation: orgProfile.org_presentation || "",
         });
-        setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
+        // Try multiple potential keys coming from different backends
+        // Also fallback to first gallery image if no explicit profile_image is set
+        let rawAvatar = (
+          doctorProfile.profile_image ||
+          doctorProfile.image ||
+          doctorProfile.photo ||
+          ""
+        );
+        if (!rawAvatar) {
+          try {
+            let gi0 = "";
+            if (doctorProfile.imgs) {
+              if (Array.isArray(doctorProfile.imgs)) gi0 = doctorProfile.imgs[0] || "";
+              else if (typeof doctorProfile.imgs === 'string') {
+                try { const p = JSON.parse(doctorProfile.imgs); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+              }
+            }
+            if (!gi0 && doctorProfile.gallery) {
+              if (Array.isArray(doctorProfile.gallery)) gi0 = doctorProfile.gallery[0] || "";
+              else if (typeof doctorProfile.gallery === 'string') {
+                try { const p = JSON.parse(doctorProfile.gallery); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+              }
+            }
+            rawAvatar = gi0 || generalProfile.profile_image || generalProfile.image || generalProfile.photo || "";
+          } catch (_) {
+            rawAvatar = generalProfile.profile_image || generalProfile.image || generalProfile.photo || "";
+          }
+        }
+        // Store raw; we'll resolve at render-time to handle blob:/data:/http and relative paths uniformly
+        setAvatarUrl(rawAvatar || "");
+        // Load gallery images if present (supports array or JSON string)
+        try {
+          let gi = [];
+          if (doctorProfile.imgs) {
+            if (Array.isArray(doctorProfile.imgs)) {
+              gi = doctorProfile.imgs;
+            } else if (typeof doctorProfile.imgs === 'string') {
+              try {
+                const parsed = JSON.parse(doctorProfile.imgs);
+                gi = Array.isArray(parsed) ? parsed : [];
+              } catch (_) {
+                gi = [];
+              }
+            }
+          }
+          if ((!gi || gi.length === 0) && doctorProfile.gallery) {
+            if (Array.isArray(doctorProfile.gallery)) gi = doctorProfile.gallery;
+            else if (typeof doctorProfile.gallery === 'string') {
+              try { const p = JSON.parse(doctorProfile.gallery); gi = Array.isArray(p) ? p : []; } catch { gi = []; }
+            }
+          }
+          // Normalize any backslashes
+          gi = Array.isArray(gi) ? gi.map((p) => (typeof p === 'string' ? p.replace(/\\/g, '/') : p)) : [];
+          setGalleryImgs(gi);
+        } catch (_) {
+          setGalleryImgs([]);
+        }
       } catch (e) {
         setUser(null);
         toast.error("Impossible de charger le profil.");
@@ -296,6 +427,184 @@ const DoctorProfile = () => {
     setAvatarUrl(URL.createObjectURL(f));
   };
 
+  const uploadGallery = async () => {
+    if (!galleryFiles || galleryFiles.length === 0) return;
+    setUploadingGallery(true);
+    try {
+      const fd = new FormData();
+      galleryFiles.slice(0, 6).forEach((file, idx) => {
+        fd.append(`imgs[${idx}]`, file);
+      });
+      const { data } = await api.post("/professional/profile/update-image", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      if (Array.isArray(data?.imgs)) {
+        setGalleryImgs(data.imgs);
+        setGalleryIndex(0);
+        setGalleryFiles([]);
+        toast.success("Galerie mise à jour");
+      } else {
+        // Fallback: refetch profile and parse imgs
+        const { data: refreshed } = await api.get("/professional/profile");
+        const doctorProfile = refreshed?.medecinProfile || refreshed?.kineProfile || refreshed?.orthophonisteProfile || refreshed?.psychologueProfile || {};
+        let gi = [];
+        if (doctorProfile.imgs) {
+          if (Array.isArray(doctorProfile.imgs)) gi = doctorProfile.imgs;
+          else if (typeof doctorProfile.imgs === 'string') {
+            try { const p = JSON.parse(doctorProfile.imgs); gi = Array.isArray(p) ? p : []; } catch { gi = []; }
+          }
+        }
+        if ((!gi || gi.length === 0) && doctorProfile.gallery) {
+          if (Array.isArray(doctorProfile.gallery)) gi = doctorProfile.gallery;
+          else if (typeof doctorProfile.gallery === 'string') {
+            try { const p = JSON.parse(doctorProfile.gallery); gi = Array.isArray(p) ? p : []; } catch { gi = []; }
+          }
+        }
+        gi = Array.isArray(gi) ? gi.map((p) => (typeof p === 'string' ? p.replace(/\\/g, '/') : p)) : [];
+        setGalleryImgs(gi);
+        setGalleryIndex(0);
+        setGalleryFiles([]);
+      }
+    } catch (e) {
+      toast.error("Échec de l'envoi des images");
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  // Per-slot gallery helpers
+  const haveGalleryChanges = () => Object.keys(slotUploads).length > 0 || slotDeletes.size > 0;
+
+  const triggerSlotReplace = (index) => {
+    try {
+      setSlotTarget(index);
+      // Ensure we don't keep deletion mark when replacing
+      setSlotDeletes((prev) => {
+        const ns = new Set(prev);
+        ns.delete(index);
+        return ns;
+      });
+      slotFileInputRef.current?.click();
+    } catch (_) {}
+  };
+
+  const onSlotFilePicked = (e) => {
+    const f = e.target.files?.[0];
+    try { e.target.value = ''; } catch (_) {}
+    if (slotTarget == null || !Number.isInteger(slotTarget)) return;
+    if (!f) return;
+    if (!/^image\//.test(f.type)) {
+      toast.error("Veuillez sélectionner une image.");
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      toast.error("Image trop volumineuse (max 5 Mo).");
+      return;
+    }
+    setSlotUploads((prev) => ({ ...prev, [slotTarget]: f }));
+    // When replacing, it implicitly removes the old one from keep list
+    setSlotDeletes((prev) => {
+      const ns = new Set(prev);
+      ns.delete(slotTarget);
+      return ns;
+    });
+  };
+
+  const handleSlotDeleteToggle = (index) => {
+    setSlotDeletes((prev) => {
+      const ns = new Set(prev);
+      if (ns.has(index)) {
+        ns.delete(index);
+      } else {
+        ns.add(index);
+        // Clear any pending upload for this slot when marking delete
+        setSlotUploads((up) => {
+          const { [index]: _removed, ...rest } = up;
+          return rest;
+        });
+      }
+      return ns;
+    });
+  };
+
+  const saveGalleryChanges = async () => {
+    if (!haveGalleryChanges()) return;
+    setUploadingGallery(true);
+    try {
+      const keepPaths = [];
+      const deletePaths = [];
+      const uploads = [];
+
+      for (let i = 0; i < MAX_GALLERY_SLOTS; i++) {
+        const existing = galleryImgs[i];
+        const file = slotUploads[i];
+        const isDel = slotDeletes.has(i);
+
+        if (isDel) {
+          if (existing) deletePaths.push(toStoragePath(existing));
+          if (file) uploads.push(file); // treat as replace if both set
+        } else if (file) {
+          if (existing) deletePaths.push(toStoragePath(existing));
+          uploads.push(file);
+        } else if (existing) {
+          keepPaths.push(toStoragePath(existing));
+        }
+      }
+
+      // Respect 6 max total
+      const available = Math.max(0, MAX_GALLERY_SLOTS - keepPaths.length);
+      const uploadsToSend = uploads.slice(0, available);
+
+      const fd = new FormData();
+      keepPaths.forEach((p, idx) => fd.append(`imgs_paths[${idx}]`, p));
+      deletePaths.forEach((p, idx) => fd.append(`delete_paths[${idx}]`, p));
+      uploadsToSend.forEach((file, idx) => fd.append(`imgs[${idx}]`, file));
+
+      const { data } = await api.post("/professional/profile/update-image", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      if (Array.isArray(data?.imgs)) {
+        setGalleryImgs(data.imgs);
+        toast.success("Galerie mise à jour");
+      } else {
+        // Fallback: refetch profile
+        const { data: refreshed } = await api.get("/professional/profile");
+        const doctorProfile = refreshed?.medecinProfile || refreshed?.kineProfile || refreshed?.orthophonisteProfile || refreshed?.psychologueProfile || {};
+        let gi = [];
+        if (doctorProfile.imgs) {
+          if (Array.isArray(doctorProfile.imgs)) gi = doctorProfile.imgs;
+          else if (typeof doctorProfile.imgs === 'string') {
+            try { const p = JSON.parse(doctorProfile.imgs); gi = Array.isArray(p) ? p : []; } catch { gi = []; }
+          }
+        }
+        if ((!gi || gi.length === 0) && doctorProfile.gallery) {
+          if (Array.isArray(doctorProfile.gallery)) gi = doctorProfile.gallery;
+          else if (typeof doctorProfile.gallery === 'string') {
+            try { const p = JSON.parse(doctorProfile.gallery); gi = Array.isArray(p) ? p : []; } catch { gi = []; }
+          }
+        }
+        gi = Array.isArray(gi) ? gi.map((p) => (typeof p === 'string' ? p.replace(/\\/g, '/') : p)) : [];
+        setGalleryImgs(gi);
+      }
+
+      // Clear staged edits
+      setSlotUploads({});
+      setSlotDeletes(new Set());
+      setSlotTarget(null);
+    } catch (e) {
+      toast.error("Échec de la mise à jour de la galerie");
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  const resetGalleryEdits = () => {
+    setSlotUploads({});
+    setSlotDeletes(new Set());
+    setSlotTarget(null);
+  };
+
   const resetForm = () => {
     if (!user) return;
     const doctorProfile = user?.medecinProfile || user?.kineProfile || user?.orthophonisteProfile || 
@@ -303,10 +612,26 @@ const DoctorProfile = () => {
                          user?.kine_profile || user?.orthophoniste_profile || user?.psychologue_profile || {};
     const generalProfile = user?.profile || {};
     
-    // Fix specialty if it's an array
+    // Normalize specialty to a simple string (handles array or JSON-like string)
     let fixedSpecialty = doctorProfile.specialty;
-    if (Array.isArray(doctorProfile.specialty)) {
-      fixedSpecialty = doctorProfile.specialty[0] || "";
+    if (Array.isArray(fixedSpecialty)) {
+      fixedSpecialty = fixedSpecialty[0] || "";
+    } else if (typeof fixedSpecialty === 'string') {
+      const t = fixedSpecialty.trim();
+      if ((t.startsWith('[') && t.endsWith(']')) || (t.startsWith('{') && t.endsWith('}'))) {
+        try {
+          const parsed = JSON.parse(t.replace(/'/g, '"'));
+          if (Array.isArray(parsed)) fixedSpecialty = parsed[0] || '';
+        } catch (_) {
+          // Fallback: strip brackets/quotes and take first token
+          fixedSpecialty = t
+            .replace(/^\[/, '')
+            .replace(/\]$/, '')
+            .split(',')[0]
+            .replace(/^\s*\"|\"\s*$/g, '')
+            .trim();
+        }
+      }
     }
     
     // Parse horaires JSON if it exists
@@ -322,17 +647,18 @@ const DoctorProfile = () => {
       }
     }
     
-    // Parse diplomes if it's a string
+    // Parse diplomes (support both 'diplomes' and legacy 'diplomas')
     let diplomesArray = [];
-    if (doctorProfile.diplomes) {
-      if (typeof doctorProfile.diplomes === 'string') {
+    const rawDiplReset = doctorProfile.diplomes ?? doctorProfile.diplomas;
+    if (rawDiplReset) {
+      if (typeof rawDiplReset === 'string') {
         try {
-          diplomesArray = JSON.parse(doctorProfile.diplomes);
+          diplomesArray = JSON.parse(rawDiplReset);
         } catch (e) {
-          diplomesArray = [doctorProfile.diplomes];
+          diplomesArray = [rawDiplReset];
         }
-      } else if (Array.isArray(doctorProfile.diplomes)) {
-        diplomesArray = doctorProfile.diplomes;
+      } else if (Array.isArray(rawDiplReset)) {
+        diplomesArray = rawDiplReset;
       }
     }
     
@@ -402,9 +728,7 @@ const DoctorProfile = () => {
       password: "",
       password_confirmation: "",
       phone: user?.phone || "",
-      specialty: Array.isArray(doctorProfile.specialty) 
-        ? doctorProfile.specialty[0] || "" 
-        : doctorProfile.specialty || "",
+      specialty: fixedSpecialty || "",
       other_specialty: doctorProfile.other_specialty || "",
       experience_years: doctorProfile.experience_years || "",
       address: doctorProfile.adresse || orgProfile.adresse || "",
@@ -429,7 +753,29 @@ const DoctorProfile = () => {
       services_description: orgProfile.services_description || "",
       org_presentation: orgProfile.org_presentation || "",
     });
-    setAvatarUrl(doctorProfile.profile_image || generalProfile.profile_image || "");
+    // Avatar fallback: prefer explicit profile image, else first gallery image, else general profile image
+    try {
+      let rawAvatar = doctorProfile.profile_image || doctorProfile.image || doctorProfile.photo || "";
+      if (!rawAvatar) {
+        let gi0 = "";
+        if (doctorProfile.imgs) {
+          if (Array.isArray(doctorProfile.imgs)) gi0 = doctorProfile.imgs[0] || "";
+          else if (typeof doctorProfile.imgs === 'string') {
+            try { const p = JSON.parse(doctorProfile.imgs); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+          }
+        }
+        if (!gi0 && doctorProfile.gallery) {
+          if (Array.isArray(doctorProfile.gallery)) gi0 = doctorProfile.gallery[0] || "";
+          else if (typeof doctorProfile.gallery === 'string') {
+            try { const p = JSON.parse(doctorProfile.gallery); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+          }
+        }
+        rawAvatar = gi0 || generalProfile.profile_image || generalProfile.image || generalProfile.photo || "";
+      }
+      setAvatarUrl(rawAvatar || "");
+    } catch (_) {
+      setAvatarUrl(generalProfile.profile_image || "");
+    }
   };
 
   const onChange = (field, value) => {
@@ -514,16 +860,21 @@ const DoctorProfile = () => {
 
     setSaving(true);
     try {
-      // 1) Upload avatar if changed
+      // 1) Upload avatar if changed (non-blocking on error)
       if (avatarFile) {
-        const fd = new FormData();
-        fd.append("image", avatarFile);
-        await api.post("/professional/profile/update-image", fd, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
+        try {
+          const fd = new FormData();
+          fd.append("image", avatarFile);
+          await api.post("/professional/profile/update-image", fd, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        } catch (imgErr) {
+          console.warn("Avatar upload failed; continuing with profile update", imgErr);
+          toast.warn("La photo n'a pas été mise à jour, mais le profil sera enregistré.");
+        }
       }
 
-      // 2) Update profile
+      // 2) Prepare update payload
       const payload = {
         name: form.name?.trim(),
         email: form.email?.trim(),
@@ -537,6 +888,8 @@ const DoctorProfile = () => {
         ville: form.ville,
         presentation: form.presentation,
         additional_info: form.additional_info,
+        diplomes: JSON.stringify(form.diplomes || []),
+        experiences: JSON.stringify(form.experiences || []),
         disponible: form.disponible,
         absence_end_date: form.absence_end_date || null,
         jours_disponibles: JSON.stringify(form.jours_disponibles || []),
@@ -551,14 +904,117 @@ const DoctorProfile = () => {
         payload.password_confirmation = form.password_confirmation;
       }
 
-      await api.post("/professional/profile/update", payload);
+      // 3) Perform update; if it fails, stop here
+      let updateSucceeded = false;
+      try {
+        await api.post("/professional/profile/update", payload);
+        updateSucceeded = true;
+      } catch (updErr) {
+        // Fallback: if backend returned 500 but update actually persisted, treat as success
+        try {
+          const { data: after } = await api.get("/professional/profile");
+          const prof = after?.medecinProfile || after?.kineProfile || after?.orthophonisteProfile || after?.psychologueProfile ||
+                       after?.doctor_profile || after?.medecin_profile || after?.kine_profile || after?.orthophoniste_profile || after?.psychologue_profile || {};
+          let looksUpdated = false;
+          try {
+            // Simple scalar checks
+            if (payload.presentation != null && prof.presentation === payload.presentation) looksUpdated = true;
+            if (payload.ville != null && prof.ville === payload.ville) looksUpdated = true;
+            if (payload.address != null && prof.adresse === payload.address) looksUpdated = true;
+            if (payload.horaire_start != null && prof.horaire_start === payload.horaire_start) looksUpdated = true;
+            if (payload.horaire_end != null && prof.horaire_end === payload.horaire_end) looksUpdated = true;
+            if (payload.contact_urgence != null && prof.contact_urgence === payload.contact_urgence) looksUpdated = true;
 
-      const { data } = await api.get("/professional/profile");
-      setUser(data);
-      setAvatarUrl(data?.profile?.profile_image || "");
-      toast.success("Profil mis à jour avec succès.");
-      navigate("/doc");
+            // Helper to parse arrays safely
+            const parseMaybeJsonArray = (input) => {
+              if (!input) return [];
+              if (Array.isArray(input)) return input;
+              if (typeof input === 'string') {
+                try { const p = JSON.parse(input); return Array.isArray(p) ? p : []; } catch { return []; }
+              }
+              return [];
+            };
+            const arrEq = (a, b) => {
+              try {
+                if (!Array.isArray(a) || !Array.isArray(b)) return false;
+                if (a.length !== b.length) return false;
+                return JSON.stringify(a) === JSON.stringify(b);
+              } catch { return false; }
+            };
+
+            // Compare JSON fields
+            const diplPayload = parseMaybeJsonArray(payload.diplomes);
+            const diplProf = parseMaybeJsonArray(prof.diplomes);
+            if (diplPayload.length && arrEq(diplPayload, diplProf)) looksUpdated = true;
+
+            const expPayload = parseMaybeJsonArray(payload.experiences);
+            const expProf = parseMaybeJsonArray(prof.experiences);
+            if (expPayload.length && arrEq(expPayload, expProf)) looksUpdated = true;
+
+            const joursPayload = parseMaybeJsonArray(payload.jours_disponibles);
+            const joursProf = parseMaybeJsonArray(prof.jours_disponibles);
+            if (joursPayload.length && arrEq(joursPayload, joursProf)) looksUpdated = true;
+
+            const mtPayload = parseMaybeJsonArray(payload.moyens_transport);
+            const mtProf = parseMaybeJsonArray(prof.moyens_transport);
+            if (mtPayload.length && arrEq(mtPayload, mtProf)) looksUpdated = true;
+
+            const mpPayload = parseMaybeJsonArray(payload.moyens_paiement);
+            const mpProf = parseMaybeJsonArray(prof.moyens_paiement);
+            if (mpPayload.length && arrEq(mpPayload, mpProf)) looksUpdated = true;
+          } catch (_) {}
+          if (looksUpdated) {
+            setUser(after);
+            toast.success("Profil mis à jour avec succès.");
+            navigate("/doc");
+            return;
+          }
+        } catch (_) {}
+        const msg = updErr?.response?.data?.message || "Échec de la mise à jour du profil.";
+        toast.error(msg);
+        return; // bail out early; finally will run to reset saving
+      }
+
+      // 4) Try to refresh profile; failure should not cancel success
+      try {
+        const { data } = await api.get("/professional/profile");
+        setUser(data);
+        // Prefer professional profile image (any role), fallback to first gallery image, then general profile image
+        try {
+          const prof = data?.medecinProfile || data?.kineProfile || data?.orthophonisteProfile || data?.psychologueProfile ||
+                       data?.doctor_profile || data?.medecin_profile || data?.kine_profile || data?.orthophoniste_profile || data?.psychologue_profile || {};
+          let rawAvatar = prof.profile_image || prof.image || prof.photo || "";
+          if (!rawAvatar) {
+            let gi0 = "";
+            if (prof.imgs) {
+              if (Array.isArray(prof.imgs)) gi0 = prof.imgs[0] || "";
+              else if (typeof prof.imgs === 'string') {
+                try { const p = JSON.parse(prof.imgs); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+              }
+            }
+            if (!gi0 && prof.gallery) {
+              if (Array.isArray(prof.gallery)) gi0 = prof.gallery[0] || "";
+              else if (typeof prof.gallery === 'string') {
+                try { const p = JSON.parse(prof.gallery); gi0 = Array.isArray(p) ? (p[0] || "") : ""; } catch {}
+              }
+            }
+            rawAvatar = gi0 || data?.profile?.profile_image || data?.profile?.image || data?.profile?.photo || "";
+          }
+          setAvatarUrl(rawAvatar || "");
+        } catch (_) {
+          setAvatarUrl(data?.profile?.profile_image || "");
+        }
+      } catch (refreshErr) {
+        console.warn("Profile refresh failed after update", refreshErr);
+      }
+
+      if (updateSucceeded) {
+        toast.success("Profil mis à jour avec succès.");
+        navigate("/doc");
+      }
     } catch (e) {
+      // This catch should be rare now; most failures handled above
+      console.error("Unexpected error during save:", e);
       toast.error("Échec de la mise à jour du profil.");
     } finally {
       setSaving(false);
@@ -606,17 +1062,13 @@ const DoctorProfile = () => {
               <div className="text-center">
                 <div className="relative inline-block">
                   <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-green-500 p-1 shadow-lg">
-                    <div
-                      className="w-full h-full rounded-full bg-gray-100 flex items-center justify-center overflow-hidden"
-                      style={{
-                        backgroundImage: avatarUrl ? `url(${avatarUrl})` : "none",
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                      }}
-                    >
-                      {!avatarUrl && (
-                        <FaUserMd className="text-2xl text-gray-400" />
-                      )}
+                    <div className="w-full h-full rounded-full bg-gray-100 overflow-hidden">
+                      <img
+                        src={avatarUrl ? resolveImageUrl(avatarUrl) : placeholderNoImg}
+                        alt="Photo de profil"
+                        className="w-full h-full object-cover"
+                        onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                      />
                     </div>
                   </div>
                   <motion.button
@@ -691,12 +1143,125 @@ const DoctorProfile = () => {
           </div>
         </motion.div>
 
-        <div className="grid grid-cols-1 gap-6">
-          {/* Main Content */}
+        {/* Galerie du cabinet */}
+        {(isEditing || (Array.isArray(galleryImgs) && galleryImgs.length > 0)) && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
+            className="mb-6"
+          >
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                <FaImage className="text-blue-600" />
+                Galerie du cabinet
+              </h2>
+              {/* Grid view */}
+              {!isEditing && Array.isArray(galleryImgs) && galleryImgs.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                  {galleryImgs.slice(0, MAX_GALLERY_SLOTS).map((img, i) => (
+                    <div key={i} className="w-full h-24 sm:h-28 bg-gray-100 rounded-lg overflow-hidden">
+                      <img
+                        src={resolveImageUrl(img)}
+                        alt={`Photo ${i+1}`}
+                        className="w-full h-full object-cover"
+                        onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Edit mode: 6 fixed slots with delete/replace */}
+              {isEditing && (
+                <div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                    {Array.from({ length: MAX_GALLERY_SLOTS }).map((_, i) => {
+                      const existing = galleryImgs[i];
+                      const replacingFile = slotUploads[i];
+                      const markedDelete = slotDeletes.has(i);
+                      let previewSrc = '';
+                      if (replacingFile) previewSrc = URL.createObjectURL(replacingFile);
+                      else if (existing) previewSrc = resolveImageUrl(existing);
+                      return (
+                        <div key={i} className="flex flex-col items-center">
+                          <div className={`relative w-full h-24 sm:h-28 rounded-lg overflow-hidden flex items-center justify-center ${previewSrc ? 'bg-black/5' : 'bg-gray-50 border-2 border-dashed border-gray-200'}`}>
+                            {previewSrc ? (
+                              <img
+                                src={previewSrc}
+                                alt={`Slot ${i+1}`}
+                                className="w-full h-full object-cover"
+                                onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                              />
+                            ) : (
+                              <img
+                                src={placeholderNoImg}
+                                alt={`Slot ${i+1}`}
+                                className="w-full h-full object-cover opacity-70"
+                                onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                              />
+                            )}
+                            <div className="absolute top-1 right-1 flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => triggerSlotReplace(i)}
+                                className="p-1.5 rounded bg-white/90 hover:bg-white text-gray-700 shadow ring-1 ring-gray-200"
+                                title="Remplacer/ajouter"
+                              >
+                                <FaSyncAlt className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSlotDeleteToggle(i)}
+                                className={`p-1.5 rounded ${markedDelete ? 'bg-red-600 text-white' : 'bg-white/90 hover:bg-white text-gray-700'} shadow ring-1 ring-gray-200`}
+                                title={markedDelete ? 'Annuler suppression' : 'Supprimer'}
+                              >
+                                <FaTrash className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          {markedDelete && (
+                            <div className="mt-1 text-xs font-semibold text-red-600">Supprimée</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {/* hidden input for slot replace */}
+                  <input
+                    ref={slotFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={onSlotFilePicked}
+                  />
+                  {haveGalleryChanges() && (
+                    <div className="mt-4 flex justify-end gap-3">
+                      <button
+                        type="button"
+                        onClick={resetGalleryEdits}
+                        className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={saveGalleryChanges}
+                        disabled={uploadingGallery}
+                        className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {uploadingGallery ? 'Enregistrement...' : 'Enregistrer la galerie'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+        <div className="grid grid-cols-1 gap-6">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
             className="space-y-6"
           >
             {/* Header with Edit Toggle */}

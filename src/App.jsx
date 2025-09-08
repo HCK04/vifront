@@ -47,6 +47,7 @@ function App() {
         
         {/* Healthcare professional profile - accessible to all */}
         <Route path="/recherche/profil/:nameSlug" element={<DoctorProfile />} />
+        <Route path="/recherche/profil" element={<DoctorProfile />} />
         
         {/* City search results - accessible to all */}
         <Route path="/recherche/:city" element={<CitySearchResults />} />

@@ -22,11 +22,45 @@ import api from "../api";
 import DoctorNotifications from "./components/DoctorNotifications";
 import QRScanner from "./components/QRScanner";
 
+import placeholderNoImg from "../styles/placeholdernoimg.jpg";
+
+// Resolve relative storage URLs to absolute backend URLs
+function resolveImageUrl(path) {
+  if (!path) return "";
+  if (typeof path === "string") {
+    path = path.replace(/\\/g, "/");
+  }
+  // Allow local previews
+  if (/^(blob:|data:)/i.test(path)) return path;
+  // Absolute URLs pass through
+  if (/^https?:\/\//i.test(path)) return path;
+  // Determine backend origin from env
+  const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(/\/api\/?$/, "");
+  const origin = baseFromEnv || `${window.location.protocol}//${window.location.hostname}:8000`;
+  let p = path.startsWith("/") ? path : `/${path}`;
+  // Map common public disk subdirs to /storage
+  if (!p.startsWith("/storage/")) {
+    if (/^\/(imgs|profiles|clinic|clinique|parapharmacie|pharmacie|labo|labo_analyse|radiologie|centre_radiologie|organizations|etablissements|etablissement)\//i.test(p)) {
+      p = `/storage${p}`;
+    }
+    // Handle raw Laravel storage paths like /public/...
+    if (p.startsWith('/public/')) {
+      p = `/storage/${p.replace(/^\/public\//, '')}`;
+    }
+    // Heuristic: if path looks like an image file and isn't absolute, serve from /storage
+    if (!p.startsWith('/storage/') && /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(p)) {
+      p = `/storage${p}`;
+    }
+  }
+  return encodeURI(`${origin}${p}`);
+}
+
 const DocAcceuil = () => {
   
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [doctor, setDoctor] = useState(null);
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [stats, setStats] = useState({
     appointmentsUpcoming: 0,
     totalPatients: 0,
@@ -77,6 +111,18 @@ const DocAcceuil = () => {
           }
         } catch (userError) {
           console.error("Error fetching user:", userError);
+        }
+
+        // Fetch professional profile with relations (medecin/kine/orthophoniste/psychologue)
+        try {
+          const proResponse = await api.get("/professional/profile");
+          // Merge to ensure professional relations are present
+          setDoctor(prev => ({
+            ...(prev || {}),
+            ...(proResponse?.data || {})
+          }));
+        } catch (proError) {
+          console.error("Error fetching professional profile:", proError);
         }
 
         // Fetch stats
@@ -137,6 +183,40 @@ const DocAcceuil = () => {
     fetchDoctorData();
   }, [navigate]);
 
+  // Derive avatar URL from loaded doctor data
+  useEffect(() => {
+    try {
+      const prof = doctor?.medecinProfile || doctor?.kineProfile || doctor?.orthophonisteProfile || doctor?.psychologueProfile ||
+                   doctor?.doctor_profile || doctor?.medecin_profile || doctor?.kine_profile || doctor?.orthophoniste_profile || doctor?.psychologue_profile || {};
+      const org  = doctor?.cliniqueProfile || doctor?.pharmacieProfile || doctor?.parapharmacieProfile || doctor?.laboAnalyseProfile || doctor?.centreRadiologieProfile ||
+                   doctor?.clinique_profile || doctor?.pharmacie_profile || doctor?.parapharmacie_profile || doctor?.labo_analyse_profile || doctor?.centre_radiologie_profile || {};
+      const gen = doctor?.profile || doctor?.user?.profile || {};
+      // Primary sources across roles
+      let raw = prof.profile_image || org.profile_image || gen.profile_image ||
+                org.etablissement_image || gen.etablissement_image ||
+                prof.image || org.image || gen.image ||
+                prof.photo || org.photo || gen.photo || "";
+
+      const parseFirst = (v) => {
+        if (!v) return "";
+        if (Array.isArray(v)) return v[0] || "";
+        if (typeof v === 'string') { try { const p = JSON.parse(v); return Array.isArray(p) ? (p[0] || "") : v; } catch { return v; } }
+        return "";
+      };
+
+      if (!raw) {
+        // Fallback to first gallery image from prof, then org, then gen
+        let gi0 = parseFirst(prof.imgs) || parseFirst(prof.gallery);
+        if (!gi0) gi0 = parseFirst(org.imgs) || parseFirst(org.gallery);
+        if (!gi0) gi0 = parseFirst(gen.imgs) || parseFirst(gen.gallery);
+        raw = gi0 || raw;
+      }
+      setAvatarUrl(raw ? resolveImageUrl(raw) : "");
+    } catch (_) {
+      setAvatarUrl("");
+    }
+  }, [doctor]);
+
 
 
 
@@ -153,13 +233,17 @@ const DocAcceuil = () => {
       <header className="bg-white shadow">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           {/* Logo and Brand */}
-          <div className="flex items-center">
+          <div
+            className="flex items-center group cursor-pointer select-none"
+            onClick={() => navigate('/')}
+            title="Aller à l'accueil"
+          >
             <img
               src="/visante.png"
               alt="Vi-santé"
-              className="w-10 h-10 rounded-full shadow-lg object-cover mr-3"
+              className="h-10 w-auto object-contain mr-3 rounded-none"
             />
-            <h1 className="text-2xl font-bold text-blue-700">
+            <h1 className="text-2xl font-bold text-blue-700 group-hover:text-blue-800">
               Vi-santé
             </h1>
           </div>
@@ -235,8 +319,13 @@ const DocAcceuil = () => {
             </button>
             {/* Doctor avatar/name */}
             <div className="flex items-center">
-              <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-2 text-blue-600 font-bold">
-                {doctor?.name?.charAt(0) || "D"}
+              <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden mr-2">
+                <img
+                  src={avatarUrl || placeholderNoImg}
+                  alt={doctor?.name || "Profil"}
+                  className="w-full h-full object-cover"
+                  onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                />
               </div>
               <div className="hidden md:block">
                 <p className="font-medium text-gray-800">{doctor?.name || "Médecin"}</p>

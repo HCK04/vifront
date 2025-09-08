@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { toast } from 'react-toastify';
 import {
@@ -18,7 +19,9 @@ import {
   FaInfoCircle,
   FaUserTie,
   FaSpinner,
-  FaCalendarAlt
+  FaCalendarAlt,
+  FaArrowLeft,
+  FaArrowRight
 } from 'react-icons/fa';
 import { Switch } from '@mui/material';
 import api from '../api';
@@ -81,6 +84,7 @@ const cityOptions = [
 ];
 
 const OrganizationProfile = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -90,6 +94,13 @@ const OrganizationProfile = () => {
   const [imagePreview, setImagePreview] = useState(null);
   const [vacationMode, setVacationMode] = useState(false);
   const [vacationEndDate, setVacationEndDate] = useState('');
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [gallerySlots, setGallerySlots] = useState([null, null, null, null, null, null]);
+  const [togglingVacation, setTogglingVacation] = useState(false);
+  const [togglingGuard, setTogglingGuard] = useState(false);
+  const slotFileInputsRef = useRef([]);
+  const addFilesInputRef = useRef(null);
+  const [userId, setUserId] = useState(null);
 
   useEffect(() => {
     fetchProfile();
@@ -101,6 +112,7 @@ const OrganizationProfile = () => {
       const userData = response.data;
       console.log('Organization profile data:', userData);
       setProfile(userData);
+      try { setUserId(userData?.id || userData?.profile?.id || null); } catch (_) {}
       
       // Parse services if it's a string
       let servicesData = userData.profile?.services || [];
@@ -116,6 +128,17 @@ const OrganizationProfile = () => {
       const profileData = userData.profile || {};
       console.log('Profile data:', profileData);
       
+      // Build imgs array robustly once so we can feed both the form and the slot editor
+      const imgsVal = (() => {
+        const v = profileData.imgs || profileData.gallery;
+        if (!v) return [];
+        if (Array.isArray(v)) return v;
+        if (typeof v === 'string') {
+          try { const parsed = JSON.parse(v); return Array.isArray(parsed) ? parsed : [v]; } catch (_) { return [v]; }
+        }
+        return [];
+      })();
+
       setFormData({
         name: userData.name || '',
         email: userData.email || '',
@@ -143,6 +166,11 @@ const OrganizationProfile = () => {
         disponible: profileData.disponible !== undefined ? profileData.disponible : true,
         absence_start_date: profileData.absence_start_date || '',
         absence_end_date: profileData.absence_end_date || '',
+        // Guard fields (pharmacy only UI, but safe to store here)
+        guard: !!profileData.guard,
+        guard_start_date: profileData.guard_start_date || '',
+        guard_end_date: profileData.guard_end_date || '',
+        imgs: imgsVal,
         // Parse array fields
         moyens_paiement: profileData.moyens_paiement ? 
           (typeof profileData.moyens_paiement === 'string' ? 
@@ -162,6 +190,26 @@ const OrganizationProfile = () => {
         nom_etablissement: profileData.nom_etablissement || userData.name,
         gerant_name: profileData.gerant_name || userData.name
       });
+
+      // Initialize 6 editable gallery slots (keep order)
+      try {
+        const API_ORIGIN = (api?.defaults?.baseURL || '').replace(/\/api$/, '');
+        const normalize = (p) => {
+          if (!p) return '';
+          const s = String(p);
+          if (s.startsWith('http')) return s;
+          const raw = s.startsWith('/') ? s : `/${s}`;
+          const rel = raw.startsWith('/storage/') ? raw : `/storage/${raw.replace(/^\/?storage\//,'').replace(/^\//,'')}`;
+          return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+        };
+
+  
+        const slots = Array.from({ length: 6 }, (_, i) => {
+          const p = imgsVal[i];
+          return p ? { existingPath: p, file: null, preview: normalize(p) } : null;
+        });
+        setGallerySlots(slots);
+      } catch (_) {}
 
       // Set vacation mode state
       setVacationMode(!userData.profile?.disponible);
@@ -217,23 +265,144 @@ const OrganizationProfile = () => {
 
   const handleVacationModeToggle = async (enabled) => {
     try {
-      setVacationMode(enabled);
-      setFormData(prev => ({
-        ...prev,
-        disponible: !enabled,
-        absence_start_date: enabled ? new Date().toISOString().split('T')[0] : '',
-        absence_end_date: enabled ? vacationEndDate : ''
-      }));
-      
-      if (enabled) {
-        toast.success('Mode vacances activé. Votre établissement apparaîtra comme indisponible.');
-      } else {
-        setVacationEndDate('');
-        toast.success('Mode vacances désactivé. Votre établissement est maintenant disponible.');
+      if (togglingVacation) return;
+      setTogglingVacation(true);
+      let ok = false;
+      try {
+        // Preferred endpoint (covers professionals and organizations)
+        await api.post('/professional/profile/toggle-vacation-mode', {
+          vacation_mode: enabled,
+          vacation_auto_reactivate_date: enabled ? (vacationEndDate || null) : null,
+        });
+        ok = true;
+      } catch (err) {
+        // Fallback for stacks where the above route isn't deployed yet
+        if (err?.response?.status === 404) {
+          try {
+            // Try the availability toggle which exists broadly for all roles
+            await api.post('/professional/profile/toggle-availability', {
+              // disponible is inverse of vacation mode
+              disponible: !enabled,
+            });
+            ok = true;
+          } catch (err2) {
+            if (err2?.response?.status === 404 || err2?.response?.status === 405) {
+              // Try direct organization update route with authenticated user id
+              const today = new Date().toISOString().split('T')[0];
+              const payload = enabled
+                ? {
+                    disponible: '0',
+                    vacation_mode: '1',
+                    absence_start_date: today,
+                    absence_end_date: vacationEndDate || null,
+                  }
+                : {
+                    disponible: '1',
+                    vacation_mode: '0',
+                    absence_start_date: null,
+                    absence_end_date: null,
+                  };
+              if (userId) {
+                try {
+                  await api.put(`/organizations/${userId}`, payload);
+                  ok = true;
+                } catch (err3) {
+                  // Final fallback: update via user/profile/update which delegates to org controller
+                  await api.post('/user/profile/update', payload);
+                  ok = true;
+                }
+              } else {
+                // No userId resolved, fallback to user/profile/update
+                await api.post('/user/profile/update', payload);
+                ok = true;
+              }
+            } else {
+              throw err2;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
+
+      if (ok) {
+        setVacationMode(enabled);
+        setFormData(prev => ({
+          ...prev,
+          disponible: !enabled,
+          absence_start_date: enabled ? new Date().toISOString().split('T')[0] : '',
+          absence_end_date: enabled ? (vacationEndDate || '') : ''
+        }));
+
+        if (enabled) {
+          toast.success('Mode vacances activé. Votre établissement est maintenant masqué des résultats de recherche.');
+        } else {
+          setVacationEndDate('');
+          toast.success('Mode vacances désactivé. Votre établissement est maintenant visible.');
+        }
+
+        // Refresh profile to ensure UI reflects backend state
+        try { await fetchProfile(); } catch (_) {}
       }
     } catch (error) {
       console.error('Error toggling vacation mode:', error);
-      toast.error('Erreur lors de la modification du mode vacances');
+      toast.error("Erreur lors de la modification du mode vacances");
+    } finally {
+      setTogglingVacation(false);
+    }
+  };
+
+  const handleGuardToggle = async (enabled) => {
+    try {
+      if (togglingGuard) return;
+      setTogglingGuard(true);
+      const orgType = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '');
+      if (String(orgType).toLowerCase() !== 'pharmacie') {
+        toast.error("La garde n'est disponible que pour les pharmacies.");
+        return;
+      }
+
+      const today = new Date();
+      const toISO = (d) => d.toISOString().split('T')[0];
+      const defaultEnd = toISO(new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000));
+      const startDate = enabled ? (formData.guard_start_date || toISO(today)) : null;
+      const endDate = enabled ? (formData.guard_end_date || defaultEnd) : null;
+
+      const payload = {
+        guard: enabled ? '1' : '0',
+        guard_start_date: startDate,
+        guard_end_date: endDate,
+      };
+
+      let ok = false;
+      if (userId) {
+        try {
+          await api.put(`/organizations/${userId}`, payload);
+          ok = true;
+        } catch (e) {
+          await api.post('/user/profile/update', payload);
+          ok = true;
+        }
+      } else {
+        await api.post('/user/profile/update', payload);
+        ok = true;
+      }
+
+      if (ok) {
+        setFormData((prev) => ({
+          ...prev,
+          guard: enabled,
+          guard_start_date: startDate || '',
+          guard_end_date: endDate || '',
+        }));
+        toast.success(enabled ? 'Garde activée (1 semaine par défaut).' : 'Garde désactivée.');
+        try { await fetchProfile(); } catch (_) {}
+      }
+    } catch (error) {
+      console.error('Error toggling guard:', error);
+      toast.error("Erreur lors de la modification de la garde");
+    } finally {
+      setTogglingGuard(false);
     }
   };
 
@@ -241,32 +410,94 @@ const OrganizationProfile = () => {
     setSaving(true);
     try {
       const formDataToSend = new FormData();
-      
+
       // Add all form fields
       Object.keys(formData).forEach(key => {
+        if (key === 'imgs' || key === 'gallery') {
+          return; // handled separately below when uploading files
+        }
+
         if (key === 'services') {
-          formDataToSend.append('services', JSON.stringify(formData[key]));
-        } else if (key === 'etablissement_image' && formData[key] instanceof File) {
+          formDataToSend.append('services', JSON.stringify(formData[key] || []));
+          return;
+        }
+
+        if (key === 'etablissement_image' && formData[key] instanceof File) {
           formDataToSend.append('etablissement_image', formData[key]);
-        } else if (Array.isArray(formData[key])) {
-          // Handle array fields (moyens_paiement, moyens_transport, jours_disponibles)
-          formData[key].forEach((item, index) => {
-            formDataToSend.append(`${key}[${index}]`, item);
-          });
-        } else if (formData[key] !== null && formData[key] !== undefined) {
+          return;
+        }
+
+        if (Array.isArray(formData[key])) {
+          // Only append known non-file arrays as discrete entries
+          const allowArrays = ['moyens_paiement','moyens_transport','jours_disponibles'];
+          if (allowArrays.includes(key)) {
+            formData[key].forEach((item, index) => {
+              formDataToSend.append(`${key}[${index}]`, item);
+            });
+          }
+          return;
+        }
+
+        if (formData[key] !== null && formData[key] !== undefined) {
           formDataToSend.append(key, formData[key]);
         }
       });
 
-      // Add vacation mode data
+      // Add vacation mode data (avoid empty date strings that break validation)
       formDataToSend.append('disponible', formData.disponible ? '1' : '0');
-      formDataToSend.append('absence_start_date', formData.absence_start_date || '');
-      formDataToSend.append('absence_end_date', vacationEndDate || '');
+      if (formData.absence_start_date) {
+        formDataToSend.append('absence_start_date', formData.absence_start_date);
+      }
+      if (vacationEndDate) {
+        formDataToSend.append('absence_end_date', vacationEndDate);
+      }
+
+      // Add guard fields for pharmacies
+      try {
+        const orgType = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '');
+        if (String(orgType).toLowerCase() === 'pharmacie') {
+          formDataToSend.append('guard', formData.guard ? '1' : '0');
+          if (formData.guard) {
+            const todayISO = new Date().toISOString().split('T')[0];
+            const start = formData.guard_start_date || todayISO;
+            const end = formData.guard_end_date || new Date(Date.now() + 7*24*60*60*1000).toISOString().split('T')[0];
+            formDataToSend.append('guard_start_date', start);
+            formDataToSend.append('guard_end_date', end);
+          } else {
+            formDataToSend.append('guard_start_date', '');
+            formDataToSend.append('guard_end_date', '');
+          }
+        }
+      } catch (_) {}
 
       // Ensure organization presentation is saved in the canonical field
       if (formData.presentation !== undefined && formData.presentation !== null) {
-        formDataToSend.append('org_presentation', formData.presentation);
+        const orgType = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '');
+        if (orgType === 'clinique') {
+          formDataToSend.append('clinic_presentation', formData.presentation);
+        } else {
+          formDataToSend.append('org_presentation', formData.presentation);
+        }
       }
+
+      // Build gallery from 6 editable slots
+      try {
+        const slots = Array.isArray(gallerySlots) ? gallerySlots.slice(0, 6) : [];
+        const hasAny = slots.some(s => s && (s.file || s.existingPath));
+        if (!hasAny) {
+          // Explicitly clear all images
+          formDataToSend.append('clear_imgs', '1');
+        } else {
+          slots.forEach((slot, idx) => {
+            if (!slot) return; // empty slot => delete at this position
+            if (slot.file) {
+              formDataToSend.append(`imgs[${idx}]`, slot.file);
+            } else if (slot.existingPath) {
+              formDataToSend.append(`imgs_keep[${idx}]`, String(slot.existingPath));
+            }
+          });
+        }
+      } catch (_) {}
 
       await api.post('/user/profile/update', formDataToSend, {
         headers: {
@@ -296,6 +527,17 @@ const OrganizationProfile = () => {
     return labels[role] || 'Organisation';
   };
 
+  const getPresentationLabel = (role) => {
+    const labels = {
+      clinique: "Présentation de la clinique",
+      pharmacie: "Présentation de la pharmacie",
+      parapharmacie: "Présentation de la parapharmacie",
+      labo_analyse: "Présentation du laboratoire",
+      centre_radiologie: "Présentation du centre",
+    };
+    return labels[role] || "Présentation de l'établissement";
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
@@ -319,6 +561,13 @@ const OrganizationProfile = () => {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
+                <img
+                  src="/visante.png"
+                  alt="Vi-santé"
+                  title="Aller à l'accueil"
+                  className="h-8 w-auto object-contain cursor-pointer rounded-none"
+                  onClick={() => navigate('/')}
+                />
                 <FaBuilding className="text-blue-600" />
                 Profil Organisation
               </h1>
@@ -326,7 +575,16 @@ const OrganizationProfile = () => {
                 {getOrganizationTypeLabel(profile?.profile?.type || profile?.role?.name)}
               </p>
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-3 items-center">
+              <button
+                type="button"
+                onClick={() => window.location.assign('/doc')}
+                className="bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+                title="Retourner à l'accueil"
+              >
+                <FaArrowLeft />
+                Retourner
+              </button>
               {!editMode ? (
                 <button
                   onClick={() => setEditMode(true)}
@@ -377,15 +635,41 @@ const OrganizationProfile = () => {
               
               <div className="text-center">
                 <div className="w-48 h-48 mx-auto mb-4 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden">
-                  {imagePreview || profile?.profile?.etablissement_image ? (
-                    <img
-                      src={imagePreview || profile?.profile?.etablissement_image}
-                      alt="Établissement"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <FaBuilding className="text-gray-400 text-6xl" />
-                  )}
+                  {(() => {
+                    const API_ORIGIN = (api?.defaults?.baseURL || '').replace(/\/api$/, '');
+                    const normalize = (p) => {
+                      if (!p) return '';
+                      const s = String(p);
+                      if (s.startsWith('http')) return s;
+                      const raw = s.startsWith('/') ? s : `/${s}`;
+                      const rel = raw.startsWith('/storage/') ? raw : `/storage/${raw.replace(/^\/?storage\//,'').replace(/^\//,'')}`;
+                      return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+                    };
+                    const firstGallery = (Array.isArray(formData?.imgs) && formData.imgs[0]) ? formData.imgs[0] : null;
+                    const etab = profile?.profile?.etablissement_image || '';
+                    const resolved = imagePreview || (firstGallery ? normalize(firstGallery) : (etab ? normalize(etab) : ''));
+                    return resolved ? (
+                      <img
+                        src={resolved}
+                        alt="Établissement"
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                          try {
+                            const raw = (firstGallery || etab || '').toString();
+                            const fname = raw.split('/').filter(Boolean).pop();
+                            if (fname) {
+                              const altRel = `/storage/imgs/${fname}`;
+                              e.currentTarget.src = API_ORIGIN ? `${API_ORIGIN}${altRel}` : altRel;
+                              return;
+                            }
+                          } catch (_) {}
+                          try { e.currentTarget.src = '/doc1.jpg'; } catch (_) {}
+                        }}
+                      />
+                    ) : (
+                      <FaBuilding className="text-gray-400 text-6xl" />
+                    );
+                  })()}
                 </div>
                 
                 {editMode && (
@@ -397,6 +681,267 @@ const OrganizationProfile = () => {
                   />
                 )}
               </div>
+            </div>
+
+            {/* Pharmacie - Garde */}
+            {(() => {
+              const orgType = profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '');
+              if (String(orgType).toLowerCase() !== 'pharmacie') return null;
+              const todayISO = new Date().toISOString().split('T')[0];
+              return (
+                <div className="bg-white rounded-2xl shadow-lg p-6">
+                  <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                    <FaClock className="text-green-600" />
+                    Garde (pharmacie)
+                  </h2>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                      <div className="mr-4">
+                        <h3 className="font-semibold text-gray-800">Pharmacie de garde</h3>
+                        <p className="text-sm text-gray-600">
+                          {formData.guard ? 'Actuellement de garde' : 'Actuellement hors garde'}
+                        </p>
+                      </div>
+                      <Switch
+                        checked={!!formData.guard}
+                        onChange={(e) => handleGuardToggle(e.target.checked)}
+                        disabled={togglingGuard}
+                        slotProps={{ input: { 'aria-label': 'toggle-guard' } }}
+                      />
+                    </div>
+                    {formData.guard && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-green-50 rounded-lg border border-green-200">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                            <FaCalendarAlt className="mr-2 text-green-500" />
+                            Début de garde
+                          </label>
+                          <input
+                            type="date"
+                            value={formData.guard_start_date || todayISO}
+                            onChange={(e) => setFormData((p) => ({ ...p, guard_start_date: e.target.value }))}
+                            className="w-full px-4 py-3 rounded-xl border bg-white border-gray-300 focus:border-green-500 focus:ring-2 focus:ring-green-200"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                            <FaCalendarAlt className="mr-2 text-green-500" />
+                            Fin de garde
+                          </label>
+                          <input
+                            type="date"
+                            value={formData.guard_end_date || ''}
+                            onChange={(e) => setFormData((p) => ({ ...p, guard_end_date: e.target.value }))}
+                            min={formData.guard_start_date || todayISO}
+                            className="w-full px-4 py-3 rounded-xl border bg-white border-gray-300 focus:border-green-500 focus:ring-2 focus:ring-green-200"
+                          />
+                          <p className="text-xs text-gray-500 mt-2">Par défaut 1 semaine à partir d'aujourd'hui.</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Galerie photos */}
+            <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                <FaImage className="text-blue-600" />
+                Galerie photos
+              </h2>
+
+              {/* Read-only slider (view mode) */}
+              {!editMode && Array.isArray(formData.imgs) && formData.imgs.length > 0 && (
+                <div className="relative w-full max-w-xl mx-auto mb-4">
+                  <div className="aspect-[16/9] w-full bg-gray-100 rounded-xl overflow-hidden flex items-center justify-center">
+                    {(() => {
+                      const API_ORIGIN = (api?.defaults?.baseURL || '').replace(/\/api$/, '');
+                      const normalize = (p) => {
+                        if (!p) return '';
+                        const s = String(p);
+                        if (s.startsWith('http')) return s;
+                        const raw = s.startsWith('/') ? s : `/${s}`;
+                        const rel = raw.startsWith('/storage/') ? raw : `/storage/${raw.replace(/^\/?storage\//,'').replace(/^\//,'')}`;
+                        return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+                      };
+                      const imgs = Array.isArray(formData.imgs) ? formData.imgs : [];
+                      const idx = ((galleryIndex % imgs.length) + imgs.length) % imgs.length;
+                      const item = imgs[idx] || '';
+                      const src = normalize(item);
+                      return (
+                        <img src={src} alt={`Photo ${idx+1}`} className="w-full h-full object-contain" />
+                      );
+                    })()}
+                  </div>
+                  <div className="flex justify-center gap-2 mt-2">
+                    {formData.imgs.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setGalleryIndex(i)}
+                        className={`w-2 h-2 rounded-full ${i === galleryIndex ? 'bg-blue-600' : 'bg-gray-300'}`}
+                        aria-label={`Aller à l'image ${i+1}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Editable 6-slot grid (edit mode) */}
+              {editMode && (
+                <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {gallerySlots.map((slot, i) => (
+                      <div key={i} className="border rounded-xl p-3 bg-gray-50 group shadow-sm">
+                        <div className="relative aspect-[16/9] w-full bg-white rounded-lg overflow-hidden flex items-center justify-center">
+                          {slot?.preview ? (
+                            <img src={slot.preview} alt={`Slot ${i+1}`} className="w-full h-full object-contain" />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => slotFileInputsRef.current[i]?.click()}
+                              className="w-full h-full flex items-center justify-center border-2 border-dashed border-gray-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+                              aria-label={`Ajouter une image au slot ${i+1}`}
+                              title={`Ajouter une image au slot ${i+1}`}
+                            >
+                              <span className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white shadow ring-1 ring-gray-200 text-blue-600">
+                                <FaPlus />
+                              </span>
+                            </button>
+                          )}
+
+                          {/* Hidden file input per slot */}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            ref={(el) => (slotFileInputsRef.current[i] = el)}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const url = URL.createObjectURL(file);
+                              setGallerySlots((prev) => {
+                                const next = [...prev];
+                                next[i] = { file, preview: url, existingPath: null };
+                                return next;
+                              });
+                            }}
+                          />
+
+                          {/* Top-right action icons */}
+                          <div className="absolute top-2 right-2 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                            <button
+                              type="button"
+                              onClick={() => slotFileInputsRef.current[i]?.click()}
+                              className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/80 backdrop-blur-sm ring-1 ring-black/5 shadow-sm hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-transform hover:scale-105"
+                              aria-label={`Remplacer l'image du slot ${i+1}`}
+                              title={`Remplacer l'image du slot ${i+1}`}
+                            >
+                              <FaEdit size={16} className="text-blue-600" />
+                            </button>
+                            {slot && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setGallerySlots((prev) => {
+                                    const next = [...prev];
+                                    next[i] = null;
+                                    return next;
+                                  });
+                                }}
+                                className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/80 backdrop-blur-sm ring-1 ring-black/5 shadow-sm hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-transform hover:scale-105"
+                                aria-label={`Supprimer l'image du slot ${i+1}`}
+                                title={`Supprimer l'image du slot ${i+1}`}
+                              >
+                                <FaTrash size={16} className="text-red-600" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Left/Right reorder icons */}
+                          {slot && (
+                          <button
+                            type="button"
+                            disabled={i === 0}
+                            onClick={() => {
+                              if (i === 0) return;
+                              setGallerySlots((prev) => {
+                                const next = [...prev];
+                                [next[i-1], next[i]] = [next[i], next[i-1]];
+                                return next;
+                              });
+                            }}
+                            className={`absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-full shadow bg-gray-900/40 text-white backdrop-blur-sm hover:bg-gray-900/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${i===0 ? 'opacity-0 pointer-events-none' : ''}`}
+                            title="Monter"
+                            aria-label="Monter"
+                          >
+                            <FaArrowLeft size={14} />
+                          </button>
+                          )}
+                          {slot && (
+                          <button
+                            type="button"
+                            disabled={i === 5}
+                            onClick={() => {
+                              if (i === 5) return;
+                              setGallerySlots((prev) => {
+                                const next = [...prev];
+                                [next[i+1], next[i]] = [next[i], next[i+1]];
+                                return next;
+                              });
+                            }}
+                            className={`absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-full shadow bg-gray-900/40 text-white backdrop-blur-sm hover:bg-gray-900/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${i===5 ? 'opacity-0 pointer-events-none' : ''}`}
+                            title="Descendre"
+                            aria-label="Descendre"
+                          >
+                            <FaArrowRight size={14} />
+                          </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Add multiple files into next empty slots */}
+                  <div className="mt-4 flex justify-end">
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      ref={addFilesInputRef}
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        if (files.length === 0) return;
+                        setGallerySlots((prev) => {
+                          const next = [...prev];
+                          let ptr = 0;
+                          for (const f of files) {
+                            // find next empty slot
+                            while (ptr < next.length && next[ptr]) ptr++;
+                            if (ptr >= next.length) break;
+                            const url = URL.createObjectURL(f);
+                            next[ptr] = { file: f, preview: url, existingPath: null };
+                          }
+                          return next;
+                        });
+                        // reset input value so selecting the same file again triggers change
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addFilesInputRef.current?.click()}
+                      className="w-10 h-10 inline-flex items-center justify-center bg-blue-50 text-blue-700 rounded-full border border-blue-200 hover:bg-blue-100"
+                      aria-label="Ajouter des images"
+                      title="Ajouter des images"
+                    >
+                      <FaPlus />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Basic Information */}
@@ -782,7 +1327,7 @@ const OrganizationProfile = () => {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Présentation personnelle
+                    {getPresentationLabel(profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : ''))}
                   </label>
                   {editMode ? (
                     <textarea
@@ -790,10 +1335,14 @@ const OrganizationProfile = () => {
                       onChange={(e) => handleInputChange('presentation', e.target.value)}
                       rows={3}
                       className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                      placeholder="Votre approche médicale, domaines d'expertise..."
+                      placeholder={
+                        (profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '')) === 'clinique'
+                          ? "Présentation de la clinique, spécialités, équipements..."
+                          : "Présentation de l'établissement, services, atouts..."
+                      }
                     />
                   ) : (
-                    <p className="text-gray-600">{formData.presentation || 'Non renseigné'}</p>
+                    <p className="text-gray-600">{formData.presentation || formData.description || 'Non renseigné'}</p>
                   )}
                 </div>
 
@@ -840,7 +1389,7 @@ const OrganizationProfile = () => {
                   <Switch
                     checked={vacationMode}
                     onChange={(e) => handleVacationModeToggle(e.target.checked)}
-                    disabled={!editMode}
+                    disabled={togglingVacation}
                     slotProps={{ input: { 'aria-label': 'controlled' } }}
                     sx={{
                       '& .MuiSwitch-switchBase.Mui-checked': {

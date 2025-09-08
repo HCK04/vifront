@@ -483,6 +483,28 @@ function Acceuil() {
     }
   }, []);
 
+  // Fallback: if token exists but no cached user, fetch current user once
+  useEffect(() => {
+    const init = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const raw = localStorage.getItem('user');
+        if (!token || raw) return;
+        const res = await api.get('/user', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const u = res.data;
+        setUser(u);
+        const roleName = u?.role?.name || u?.role || u?.role_name || '';
+        setIsPatient(String(roleName).toLowerCase() === 'patient');
+        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+      } catch (e) {
+        // Silently ignore
+      }
+    };
+    init();
+  }, []);
+
   // Fetch all searchable users (excluding patients) from visanteFinalNewProd database
   useEffect(() => {
     const fetchData = async () => {
@@ -1014,7 +1036,7 @@ function Acceuil() {
                               if (suggestion.id) {
                                 const nameSlug = createSlug(suggestion.name);
                                 localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: suggestion.id, name: suggestion.name}));
-                                navigate(`/recherche/profil/${nameSlug}`);
+                                navigate(`/recherche/profil/${nameSlug}?id=${suggestion.id}`);
                               } else {
                                 setSearchQuery(suggestion.name);
                                 setShowSearchSuggestions(false);

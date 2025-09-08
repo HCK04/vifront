@@ -7,6 +7,12 @@ const APITest = () => {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
 
+  // Professional profile test state (authenticated)
+  const [prof, setProf] = useState(null);
+  const [profLoading, setProfLoading] = useState(false);
+  const [diplomesInput, setDiplomesInput] = useState('');
+  const [profMessage, setProfMessage] = useState('');
+
   useEffect(() => {
     fetchAllClinics();
   }, []);
@@ -36,6 +42,76 @@ const APITest = () => {
       setSelectedClinic(null);
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  // ===== Professional Profile Test Helpers =====
+  const extractDiplomesFrom = (userObj) => {
+    if (!userObj) return [];
+    const prof = userObj.medecinProfile || userObj.kineProfile || userObj.orthophonisteProfile || userObj.psychologueProfile ||
+                 userObj.doctor_profile || userObj.medecin_profile || userObj.kine_profile || userObj.orthophoniste_profile || userObj.psychologue_profile || {};
+    let d = prof?.diplomes;
+    if (!d) return [];
+    if (Array.isArray(d)) return d;
+    if (typeof d === 'string') {
+      try {
+        const parsed = JSON.parse(d);
+        return Array.isArray(parsed) ? parsed : (d ? [d] : []);
+      } catch (_) {
+        return d ? [d] : [];
+      }
+    }
+    return [];
+  };
+
+  const loadProfessional = async () => {
+    try {
+      setProfLoading(true);
+      setProfMessage('');
+      const { data } = await api.get('/professional/profile');
+      console.log('Professional Profile API Response:', data);
+      setProf(data);
+      const currentDiplomes = extractDiplomesFrom(data);
+      setDiplomesInput((currentDiplomes || []).join(', '));
+    } catch (error) {
+      console.error('Error loading professional profile:', error);
+      setProf(null);
+      setProfMessage('Failed to load professional profile (check auth).');
+    } finally {
+      setProfLoading(false);
+    }
+  };
+
+  const updateDiplomes = async () => {
+    if (!prof) {
+      setProfMessage('Load professional profile first.');
+      return;
+    }
+    try {
+      setProfLoading(true);
+      setProfMessage('');
+      const arr = diplomesInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      // Include required user fields to pass backend validation
+      const payload = {
+        name: prof.name,
+        email: prof.email,
+        phone: prof.phone || null,
+        diplomes: JSON.stringify(arr),
+      };
+
+      await api.post('/professional/profile/update', payload);
+      // Reload to verify
+      await loadProfessional();
+      setProfMessage('Diplômes updated and verified.');
+    } catch (error) {
+      console.error('Error updating diplomes:', error);
+      setProfMessage('Failed to update diplomes. Check console for details.');
+    } finally {
+      setProfLoading(false);
     }
   };
 
@@ -199,6 +275,57 @@ const APITest = () => {
             </div>
           ) : (
             <p>Click on a clinic from the list to see its details</p>
+          )}
+        </div>
+      </div>
+
+      <hr style={{ margin: '30px 0' }} />
+
+      <h1>API Test - Professional Profile (Authenticated)</h1>
+      <div style={{ display: 'flex', gap: '20px' }}>
+        <div style={{ flex: '1', maxWidth: '420px' }}>
+          <h2>Load Profile</h2>
+          <button onClick={loadProfessional} disabled={profLoading} style={{ padding: '6px 12px' }}>
+            {profLoading ? 'Loading...' : 'Load My Professional Profile'}
+          </button>
+          {profMessage && (
+            <p style={{ color: profMessage.includes('Failed') ? '#c62828' : '#2e7d32' }}>{profMessage}</p>
+          )}
+          {prof && (
+            <div style={{ marginTop: '12px' }}>
+              <div><strong>Name:</strong> {prof.name}</div>
+              <div><strong>Email:</strong> {prof.email}</div>
+              <div style={{ marginTop: '8px' }}>
+                <strong>Current Diplômes (parsed):</strong>
+                <div style={{ background: '#f5f5f5', padding: '6px', fontSize: '12px' }}>
+                  {(extractDiplomesFrom(prof) || []).join(', ') || 'None'}
+                </div>
+              </div>
+              <div style={{ marginTop: '8px' }}>
+                <label><strong>Set Diplômes (comma separated)</strong></label>
+                <input
+                  type="text"
+                  value={diplomesInput}
+                  onChange={(e) => setDiplomesInput(e.target.value)}
+                  style={{ width: '100%', padding: '8px', marginTop: '6px' }}
+                  placeholder="Diplôme 1, Diplôme 2"
+                />
+                <button onClick={updateDiplomes} disabled={profLoading} style={{ marginTop: '10px', padding: '6px 12px' }}>
+                  {profLoading ? 'Updating...' : 'Update Diplômes'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div style={{ flex: '2' }}>
+          <h2>Raw Response</h2>
+          {prof ? (
+            <pre style={{ background: '#f5f5f5', padding: '10px', overflow: 'auto', fontSize: '12px', whiteSpace: 'pre-wrap' }}>
+              {JSON.stringify(prof, null, 2)}
+            </pre>
+          ) : (
+            <p>No professional profile loaded yet.</p>
           )}
         </div>
       </div>

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import api from './api';
 import { 
   FaUserMd, 
   FaCalendarAlt, 
@@ -16,16 +17,58 @@ import {
   FaArrowRight,
   FaStar,
   FaQuoteLeft,
-  FaFileAlt
+  FaFileAlt,
+  FaUser,
+  FaSignOutAlt
 } from 'react-icons/fa';
 import { RxHamburgerMenu } from 'react-icons/rx';
 
 const PractitionerConnect = () => {
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
+  const [user, setUser] = useState(null);
+  const [isPatient, setIsPatient] = useState(false);
 
   const scrollToSection = (sectionId) => {
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // Load user session
+  useEffect(() => {
+    const init = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const raw = localStorage.getItem('user');
+        if (!token) return;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setUser(parsed);
+          const role = parsed.role?.name || parsed.role || parsed.role_name || '';
+          if (role === 'patient') setIsPatient(true);
+          return;
+        }
+        // Fallback: fetch current user from API
+        const res = await api.get('/user', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const u = res.data;
+        setUser(u);
+        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+        const roleName = u?.role?.name || u?.role || u?.role_name || '';
+        if (String(roleName).toLowerCase() === 'patient') setIsPatient(true);
+      } catch (_) {}
+    };
+    init();
+  }, []);
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    } catch (_) {}
+    setUser(null);
+    setIsPatient(false);
+    navigate('/');
   };
 
   return (
@@ -67,14 +110,35 @@ const PractitionerConnect = () => {
               </a>
             </nav>
             
-            {/* Desktop Auth Buttons */}
+            {/* Desktop Auth Buttons / User Space */}
             <div className="hidden md:flex items-center space-x-3">
-              <Link to="/practitioner-connect" className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors">
-                Vous êtes praticien ?
-              </Link>
-              <Link to="/patient-auth" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors">
-                Portail Patient
-              </Link>
+              {user ? (
+                <>
+                  <button
+                    onClick={() => navigate(isPatient ? '/patient' : '/doc')}
+                    className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
+                  >
+                    <FaUser className="h-4 w-4" />
+                    <span className="text-sm font-medium">Mon espace</span>
+                  </button>
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
+                  >
+                    <FaSignOutAlt className="h-4 w-4" />
+                    <span className="text-sm font-medium">Déconnexion</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to="/practitioner-connect" className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors">
+                    Vous êtes praticien ?
+                  </Link>
+                  <Link to="/patient-auth" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors">
+                    Portail Patient
+                  </Link>
+                </>
+              )}
             </div>
             
             {/* Mobile Menu Button */}
@@ -132,7 +196,7 @@ const PractitionerConnect = () => {
               { number: "10,000+", label: "Professionnels inscrits", icon: <FaUserMd className="h-8 w-8" /> },
               { number: "500,000+", label: "Patients actifs", icon: <FaUsers className="h-8 w-8" /> },
               { number: "1M+", label: "Rendez-vous pris", icon: <FaCalendarAlt className="h-8 w-8" /> },
-              { number: "50+", label: "Villes couvertes", icon: <FaHospital className="h-8 w-8" /> }
+              { number: "50+", label: "Couverture nationale", icon: <FaHospital className="h-8 w-8" /> }
             ].map((stat, index) => (
               <div key={index} className="text-center">
                 <div className="flex justify-center mb-4">
@@ -213,12 +277,10 @@ const PractitionerConnect = () => {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                 <div>
                   <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">
-                    Réservations automatiques 24h/24
+                    Prise de rendez-vous 24h/24
                   </h3>
                   <p className="text-lg text-gray-600 mb-6 leading-relaxed">
-                    Les patients paient leur accès à la plateforme et peuvent réserver vos créneaux disponibles 
-                    à tout moment. Vous bénéficiez de tarifs réduits pour attirer plus de patients 
-                    tout en gardant une clientèle régulière.
+                    Les patients réservent vos créneaux 24/7 en ligne. Réduisez les appels et simplifiez votre agenda.
                   </p>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-white p-4 rounded-lg shadow-sm">
@@ -259,8 +321,8 @@ const PractitionerConnect = () => {
                   Connectez-vous à plus de patients
                 </h3>
                 <p className="text-lg text-gray-600 mb-6 leading-relaxed">
-                  Notre plateforme vous met en relation avec des patients qui recherchent des consultations. 
-                  Ils paient leur accès et peuvent réserver directement vos créneaux disponibles.
+                  Notre plateforme vous met en relation avec des patients qui recherchent des consultations.
+                  Les patients peuvent réserver directement vos créneaux disponibles 24h/24 et 7j/7.
                 </p>
                 <div className="space-y-4">
                   <div className="flex items-start space-x-3">
@@ -270,51 +332,12 @@ const PractitionerConnect = () => {
                       <div className="text-gray-600 text-sm">Accès à des milliers d'utilisateurs recherchant des consultations</div>
                     </div>
                   </div>
-                  <div className="flex items-start space-x-3">
-                    <FaStethoscope className="h-5 w-5 text-purple-600 mt-1" />
-                    <div>
-                      <div className="font-semibold text-gray-900">Réservations directes</div>
-                      <div className="text-gray-600 text-sm">Les patients réservent et paient directement sur la plateforme</div>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Block 4: Content Left, Image Right */}
-          <div className="mb-20 bg-gray-50 py-16 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-7xl mx-auto">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-                <div>
-                  <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">
-                    Confirmations et rappels automatiques
-                  </h3>
-                  <p className="text-lg text-gray-600 mb-6 leading-relaxed">
-                    Afin de réduire les rendez-vous non honorés, Vi-santé envoie systématiquement aux patients 
-                    ayant pris rendez-vous un SMS de confirmation et des rappels personnalisés.
-                  </p>
-                  <div className="bg-white p-6 rounded-lg shadow-sm border-l-4 border-blue-500">
-                    <div className="flex items-center space-x-3 mb-3">
-                      <FaSms className="h-5 w-5 text-blue-600" />
-                      <span className="font-semibold text-gray-900">Réduction des absences</span>
-                    </div>
-                    <p className="text-gray-600 text-sm">
-                      Jusqu'à 40% de réduction des rendez-vous manqués grâce à nos rappels intelligents
-                    </p>
-                  </div>
-                </div>
-                <div>
-                  <div className="bg-gradient-to-br from-yellow-100 to-orange-200 rounded-2xl p-8 h-80 flex items-center justify-center">
-                    <div className="text-center">
-                      <FaSms className="h-20 w-20 text-orange-600 mx-auto mb-4" />
-                      <div className="text-orange-800 font-semibold">Rappels SMS</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          
 
         </div>
       </section>
@@ -333,12 +356,7 @@ const PractitionerConnect = () => {
 
           <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-8 md:p-12">
             <div className="text-center mb-12">
-              <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-4">
-                Vi-santé Connect+
-              </h3>
-              <p className="text-lg text-gray-600 mb-8">
-                Les fonctionnalités
-              </p>
+              <p className="text-lg text-gray-600 mb-8">Les fonctionnalités</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12 max-w-2xl mx-auto">
@@ -348,7 +366,7 @@ const PractitionerConnect = () => {
                 "Réservations 24h/24",
                 "Rappels email automatiques",
                 "Interface simple",
-                "Gestion des horaires"
+                "Gestion des horaires",
               ].map((feature, index) => (
                 <div key={index} className="flex items-center space-x-3">
                   <div className="bg-green-500 rounded-full p-1">
@@ -392,7 +410,7 @@ const PractitionerConnect = () => {
               {
                 name: "Dr. Omar Alami",
                 specialty: "Pédiatre",
-                quote: "L'agenda intelligent et les rappels automatiques ont considérablement réduit mes rendez-vous manqués.",
+                quote: "La prise de rendez-vous en ligne 24/7 a nettement réduit mes rendez-vous manqués.",
                 rating: 5
               },
               {

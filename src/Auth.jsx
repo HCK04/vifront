@@ -52,7 +52,7 @@ import { GiMedicalDrip, GiMedicines } from "react-icons/gi";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { useLocation } from "react-router-dom";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import api from "./api";
 
 const categoryInfo = {
@@ -92,6 +92,7 @@ const roleCategories = {
   ],
 };
 
+
 function Auth({ allowedCategories = null }) {
   const location = useLocation();
   const [step, setStep] = useState("login");
@@ -103,6 +104,18 @@ function Auth({ allowedCategories = null }) {
     allergies: false,
     chronic: false,
   });
+
+  // Ensure default hours are present when entering profile step for pros and orgs
+  useEffect(() => {
+    if (step === "profile" && (selectedCategory === "professionnel_sante" || selectedCategory === "organisation")) {
+      setRegisterForm((prev) => {
+        const updates = {};
+        if (!prev.horaire_start) updates.horaire_start = "08:00";
+        if (!prev.horaire_end) updates.horaire_end = "18:00";
+        return Object.keys(updates).length ? { ...prev, ...updates } : prev;
+      });
+    }
+  }, [step, selectedCategory]);
   const [selectedTimeSlots, setSelectedTimeSlots] = useState([]);
   const [loginForm, setLoginForm] = useState({
     email: "",
@@ -122,8 +135,8 @@ function Auth({ allowedCategories = null }) {
     chronic_diseases: [],
     specialty: [],
     other_specialty: "",
-    horaire_start: "",
-    horaire_end: "",
+    horaire_start: "08:00",
+    horaire_end: "18:00",
     adresse: "",
     ville: "",
     nom_etablissement: "",
@@ -135,6 +148,7 @@ function Auth({ allowedCategories = null }) {
     carte_professionnelle: null,
     diplomes: [],
     experiences: [],
+    imgs: [],
     // Organization profile fields
     org_presentation: "",
     services_description: "",
@@ -259,6 +273,34 @@ function Auth({ allowedCategories = null }) {
     "17:00-18:00",
   ];
 
+  // Derive a human-friendly role title for the header
+  const roleTitle = useMemo(() => {
+    try {
+      if (selectedRole?.title) return selectedRole.title;
+      const name = selectedRole?.name;
+      if (!name) return '';
+      const lookup = {
+        medecin: 'Médecin',
+        kine: 'Kinésithérapeute',
+        orthophoniste: 'Orthophoniste',
+        psychologue: 'Psychologue',
+        clinique: 'Clinique',
+        pharmacie: 'Pharmacie',
+        parapharmacie: 'Parapharmacie',
+        labo_analyse: "Laboratoire d'analyses",
+        centre_radiologie: 'Centre de radiologie',
+        patient: 'Patient',
+      };
+      if (lookup[name]) return lookup[name];
+      const arr = roleCategories[selectedCategory] || [];
+      const found = arr.find((r) => r.name === name);
+      if (found?.title) return found.title;
+      return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    } catch (_) {
+      return '';
+    }
+  }, [selectedRole, selectedCategory]);
+
   // Validation functions
   const validateEmail = (email) => {
     const re =
@@ -352,8 +394,9 @@ function Auth({ allowedCategories = null }) {
       if (!registerForm.specialty || registerForm.specialty.length === 0) {
         errors.specialty = "Veuillez sélectionner au moins une spécialité";
       }
-      if (!registerForm.carte_professionnelle) {
-        errors.carte_professionnelle = "La carte professionnelle est obligatoire";
+      // Require professional card number (upload is optional)
+      if (!registerForm.numero_carte_professionnelle || String(registerForm.numero_carte_professionnelle).trim() === "") {
+        errors.numero_carte_professionnelle = "Le numéro de carte professionnelle est obligatoire";
       }
       if (
         registerForm.specialty?.includes("Autres") &&
@@ -504,6 +547,10 @@ function Auth({ allowedCategories = null }) {
         });
 
         localStorage.setItem("token", res.data.token);
+        // Persist full user object for headers/navbars across pages
+        try {
+          localStorage.setItem("user", JSON.stringify(res.data.user));
+        } catch (_) {}
 
         toast.success("Connexion réussie !", {
           icon: <BsCheckCircleFill className="text-green-500" />,
@@ -735,6 +782,28 @@ function Auth({ allowedCategories = null }) {
         formData.append("horaire_start", registerForm.horaire_start || "");
         formData.append("horaire_end", registerForm.horaire_end || "");
         
+        // Ensure presentation and CV fields are persisted for professionals
+        formData.append("presentation", registerForm.presentation || "");
+        // Diplômes and experiences must be JSON strings (arrays)
+        try {
+          const diplList = Array.isArray(registerForm.diplomes) ? registerForm.diplomes : [];
+          formData.append("diplomes", JSON.stringify(diplList));
+        } catch (_) {
+          formData.append("diplomes", JSON.stringify([]));
+        }
+        try {
+          const expList = Array.isArray(registerForm.experiences) ? registerForm.experiences : [];
+          formData.append("experiences", JSON.stringify(expList));
+        } catch (_) {
+          formData.append("experiences", JSON.stringify([]));
+        }
+        // Professional card number (required by validation UI)
+        formData.append("numero_carte_professionnelle", registerForm.numero_carte_professionnelle || "");
+        // Optional: upload professional card file if provided
+        if (registerForm.carte_professionnelle) {
+          try { formData.append("carte_professionnelle", registerForm.carte_professionnelle); } catch (_) {}
+        }
+
         // Organization profile fields for healthcare professionals
         formData.append("org_presentation", registerForm.org_presentation || "");
         formData.append("services_description", registerForm.services_description || "");
@@ -804,8 +873,15 @@ function Auth({ allowedCategories = null }) {
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
-          formData.append("clinic_presentation", registerForm.clinic_presentation || "");
-          formData.append("clinic_services_description", registerForm.clinic_services_description || "");
+          // Map common fields as fallback so clinics always receive values
+          formData.append(
+            "clinic_presentation",
+            registerForm.clinic_presentation || registerForm.org_presentation || ""
+          );
+          formData.append(
+            "clinic_services_description",
+            registerForm.clinic_services_description || registerForm.services_description || ""
+          );
           
           // Add array fields for clinic
           if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
@@ -915,6 +991,8 @@ function Auth({ allowedCategories = null }) {
           formData.append("gerant_name", registerForm.responsable_name || "");
           
           // Add all centre_radiologie profile fields
+          formData.append("org_presentation", registerForm.org_presentation || "");
+          formData.append("services_description", registerForm.services_description || "");
           formData.append("additional_info", registerForm.additional_info || "");
           formData.append("informations_pratiques", registerForm.informations_pratiques || "");
           formData.append("contact_urgence", registerForm.contact_urgence || "");
@@ -992,7 +1070,7 @@ function Auth({ allowedCategories = null }) {
 
         // Add NEW PROFILE FIELDS for healthcare professionals
         formData.append("numero_carte_professionnelle", registerForm.numero_carte_professionnelle || "");
-        
+
         // Send arrays directly, not as JSON strings
         if (registerForm.moyens_paiement && registerForm.moyens_paiement.length > 0) {
           registerForm.moyens_paiement.forEach((payment, index) => {
@@ -1023,6 +1101,13 @@ function Auth({ allowedCategories = null }) {
       // Add adresse for all organizations if available
       if (registerForm.adresse) {
         formData.append("adresse", registerForm.adresse);
+      }
+
+      // Add gallery images (up to 6) for all roles
+      if (Array.isArray(registerForm.imgs) && registerForm.imgs.length > 0) {
+        registerForm.imgs.slice(0, 6).forEach((file, idx) => {
+          if (file) formData.append(`imgs[${idx}]`, file);
+        });
       }
 
 
@@ -1166,11 +1251,68 @@ function Auth({ allowedCategories = null }) {
     }));
   };
 
+  const profileChecklist = useMemo(() => {
+    // Only count: descriptions, presentations, additional info, moyens_transport, and practical/complimentary info
+    const items = [];
+    const roleName = selectedRole?.name;
+    if (!roleName) return items;
 
+    // Common informational fields
+    items.push({ key: 'additional_info', done: !!registerForm.additional_info });
+    items.push({ key: 'informations_pratiques', done: !!registerForm.informations_pratiques });
+    const mt = registerForm.moyens_transport;
+    items.push({ key: 'moyens_transport', done: Array.isArray(mt) ? mt.length > 0 : !!mt });
 
+    // Presentation/Description fields by role
+    if (["medecin","kine","orthophoniste","psychologue","patient"].includes(roleName)) {
+      items.push({ key: 'presentation', done: !!registerForm.presentation });
+    }
+    if (["clinique","pharmacie","parapharmacie","labo_analyse","centre_radiologie"].includes(roleName)) {
+      if (roleName === 'clinique') {
+        // Clinics don't use generic description in the registration UI; use clinic_services_description or services_description
+        items.push({ key: 'services_description', done: !!(registerForm.clinic_services_description || registerForm.services_description) });
+        // Presentation is satisfied by either clinic_presentation or org_presentation (UI may only show clinic_presentation)
+        items.push({ key: 'presentation_org', done: !!(registerForm.clinic_presentation || registerForm.org_presentation) });
+      } else {
+        // Other organizations: accept either description or services_description for the "description" bucket
+        items.push({ key: 'description', done: !!(registerForm.description || registerForm.services_description) });
+        items.push({ key: 'org_presentation', done: !!registerForm.org_presentation });
+      }
+    }
+    return items;
+  }, [selectedRole, registerForm]);
+
+  const profileCompletion = useMemo(() => {
+    const total = profileChecklist.length;
+    const complete = profileChecklist.reduce((acc, it) => acc + (it.done ? 1 : 0), 0);
+    const pct = total ? Math.round((complete / total) * 100) : 0;
+    return { complete, total, pct };
+  }, [profileChecklist]);
+
+  const progressCircle = useMemo(() => {
+    const r = 20; // radius
+    const c = 2 * Math.PI * r; // circumference
+    const o = c * (1 - (profileCompletion.pct || 0) / 100); // stroke offset
+    return { r, c, o };
+  }, [profileCompletion]);
+
+  const prevPctRef = useRef(0);
+  const [spin, setSpin] = useState(false);
+  useEffect(() => {
+    const prev = prevPctRef.current || 0;
+    if (profileCompletion.pct > prev) {
+      setSpin(true);
+      const t = setTimeout(() => setSpin(false), 600);
+      prevPctRef.current = profileCompletion.pct;
+      return () => clearTimeout(t);
+    }
+    prevPctRef.current = profileCompletion.pct;
+  }, [profileCompletion.pct]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-white to-purple-50">
+ 
+    <React.Fragment>
+      <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-white to-purple-50">
       {/* Background elements */}
       <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 via-transparent to-purple-50/50" />
       <div className="absolute top-10 left-2 w-40 h-40 sm:top-20 sm:left-20 sm:w-72 sm:h-72 bg-blue-200/20 rounded-full blur-3xl animate-pulse" />
@@ -1178,7 +1320,72 @@ function Auth({ allowedCategories = null }) {
         className="absolute bottom-10 right-2 w-56 h-56 sm:bottom-20 sm:right-20 sm:w-96 sm:h-96 bg-purple-200/20 rounded-full blur-3xl animate-pulse"
         style={{ animationDelay: "2s" }}
       />
-
+      {/* Score widget - right side (only for professionals and organizations) */}
+      {step === "profile" && selectedRole && (selectedCategory === "professionnel_sante" || selectedCategory === "organisation") && (
+        <div style={{
+          position: 'fixed',
+          top: '80px',
+          right: '32px',
+          zIndex: 999999,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: '8px'
+        }}>
+          <div
+            style={{
+              position: 'relative',
+              width: '64px',
+              height: '64px',
+              backgroundColor: 'rgba(255, 255, 255, 0.95)',
+              border: '1px solid #e5e7eb',
+              borderRadius: '50%',
+              boxShadow: spin ? '0 12px 30px rgba(34, 197, 94, 0.4)' : '0 4px 6px rgba(0, 0, 0, 0.1)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transform: spin ? 'scale(1.15)' : 'scale(1)',
+              transition: 'transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.4s ease'
+            }}
+          >
+            <svg viewBox="0 0 48 48" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%' }}>
+              <circle cx="24" cy="24" r={progressCircle.r} stroke="#e5e7eb" strokeWidth="4" fill="none" />
+              <circle 
+                cx="24" 
+                cy="24" 
+                r={progressCircle.r} 
+                stroke="#16a34a" 
+                strokeWidth="4" 
+                fill="none" 
+                strokeLinecap="round" 
+                strokeDasharray={`${progressCircle.c} ${progressCircle.c}`} 
+                strokeDashoffset={progressCircle.o}
+                style={{ 
+                  transition: 'stroke-dashoffset 0.7s ease-out, transform 2s ease-in-out',
+                  transform: spin ? 'rotate(360deg)' : 'rotate(0deg)',
+                  transformOrigin: 'center'
+                }}
+              />
+            </svg>
+            <span style={{ fontSize: '12px', fontWeight: '600', color: '#374151' }}>{profileCompletion.pct}%</span>
+          </div>
+          <div style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            border: '1px solid #e5e7eb',
+            borderRadius: '6px',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
+            padding: '4px 8px',
+            fontSize: '10px',
+            lineHeight: '1.4',
+            color: '#374151',
+            maxWidth: '180px',
+            textAlign: 'right'
+          }}>
+            <div>Plus vous remplissez,</div>
+            <div>plus votre visibilité augmente</div>
+          </div>
+        </div>
+      )}
       <div className="w-full max-w-lg sm:max-w-4xl relative z-10">
         {/* Login/Register Form */}
         {step === "login" && (
@@ -1243,269 +1450,269 @@ function Auth({ allowedCategories = null }) {
                       <MdEmail className="mr-2 text-blue-500" />
                       Email
                     </label>
-                    <input
-                      name="email"
-                      type="email"
-                      required
-                      value={loginForm.email}
-                      onChange={(e) =>
-                        setLoginForm({ ...loginForm, email: e.target.value })
-                      }
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.email
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
-                      placeholder="Votre email"
-                    />
-                    {formErrors.email && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.email}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
-                      <MdLock className="mr-2 text-blue-500" />
-                      Mot de passe
-                    </label>
-                    <input
-                      name="password"
-                      type="password"
-                      required
-                      value={loginForm.password}
-                      onChange={(e) =>
-                        setLoginForm({ ...loginForm, password: e.target.value })
-                      }
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.password
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
-                      placeholder="Votre mot de passe"
-                    />
-                    {formErrors.password && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.password}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-xl hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {loading ? (
-                      <div className="flex items-center justify-center">
-                        <div className="animate-spin -ml-1 mr-3 h-5 w-5 text-white">
-                          {/* Removed problematic SVG */}
-                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"></div>
-                        </div>
-                        Connexion en cours...
-                      </div>
-                    ) : (
-                      <span className="flex items-center justify-center">
-                        <FaArrowRight className="mr-2" />
-                        Se connecter
-                      </span>
-                    )}
-                  </button>
-                </form>
-              </div>
-
-              {/* Register Form */}
-              <div
-                className={`transition-all duration-300 ease-out ${
-                  tab === "register"
-                    ? "opacity-100 transform translate-x-0"
-                    : "opacity-0 transform translate-x-full absolute inset-0"
-                }`}
-              >
-                <form
-                  onSubmit={(e) => handleEmailPasswordSubmit(e, false)}
-                  className="space-y-4"
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    value={loginForm.email}
+                    onChange={(e) =>
+                      setLoginForm({ ...loginForm, email: e.target.value })
+                    }
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.email
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
+                    placeholder="Votre email"
+                  />
+                  {formErrors.email && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.email}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
+                    <MdLock className="mr-2 text-blue-500" />
+                    Mot de passe
+                  </label>
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    value={loginForm.password}
+                    onChange={(e) =>
+                      setLoginForm({ ...loginForm, password: e.target.value })
+                    }
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.password
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
+                    placeholder="Votre mot de passe"
+                  />
+                  {formErrors.password && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.password}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-xl hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {/* Email */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
-                      <MdEmail className="mr-2 text-green-500" />
-                      Email
-                    </label>
-                    <input
-                      name="email"
-                      type="email"
-                      required
-                      value={registerForm.email}
-                      onChange={handleChange}
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.email
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
-                      placeholder="Votre email"
-                    />
-                    {formErrors.email && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.email}
-                      </p>
-                    )}
-                  </div>
-                  {/* Phone */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
-                      <MdPhone className="mr-2 text-green-500" />
-                      Numéro de téléphone
-                    </label>
-                    <input
-                      name="phone"
-                      type="tel"
-                      required
-                      value={registerForm.phone}
-                      onChange={handleChange}
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.phone
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 hover:border-green-300`}
-                      placeholder="Numéro de téléphone"
-                    />
-                    {formErrors.phone && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.phone}
-                      </p>
-                    )}
-                  </div>
-                  {/* Password */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
-                      <MdLock className="mr-2 text-green-500" />
-                      Mot de passe
-                    </label>
-                    <input
-                      name="password"
-                      type="password"
-                      required
-                      value={registerForm.password}
-                      onChange={handleChange}
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.password
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
-                      placeholder="Votre mot de passe (min 8 caractères)"
-                    />
-                    {formErrors.password && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.password}
-                      </p>
-                    )}
-                  </div>
-                  {/* Confirm Password */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
-                      <MdLock className="mr-2 text-green-500" />
-                      Confirmation du mot de passe
-                    </label>
-                    <input
-                      name="password_confirmation"
-                      type="password"
-                      required
-                      value={registerForm.password_confirmation || ""}
-                      onChange={handleChange}
-                      className={`w-full px-4 py-3 border ${
-                        formErrors.password_confirmation
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 bg-white"
-                      } rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 hover:border-green-300`}
-                      placeholder="Confirmez le mot de passe"
-                    />
-                    {formErrors.password_confirmation && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.password_confirmation}
-                      </p>
-                    )}
-                  </div>
-                  
-                  <div className="space-y-3">
-                    <label className="block text-sm font-medium text-gray-700">
-                      Qu'est-ce qui vous décrit le mieux ?
-                    </label>
-                    <div className="space-y-2">
-                      {Object.entries(categoryInfo)
-                        .filter(([category]) => !allowedCategories || allowedCategories.includes(category))
-                        .map(([category, info]) => (
-                        <button
-                          key={category}
-                          type="button"
-                          onClick={() => handleCategorySelect(category)}
-                          className={`w-full p-4 sm:p-5 rounded-xl sm:rounded-2xl border ${
-                            selectedCategory === category
-                              ? "bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 shadow-md"
-                              : "bg-white border-gray-200 hover:border-blue-300 hover:shadow-md"
-                          } transition-all duration-300 group`}
-                        >
-                          <div className="flex items-center space-x-3 sm:space-x-4">
-                            <div
-                              className={`p-2 sm:p-3 rounded-xl bg-gradient-to-r ${info.color} text-white`}
-                            >
-                              {info.icon}
-                            </div>
-                            <div className="flex-1 text-left">
-                              <h3 className="font-semibold text-gray-900 text-sm sm:text-base group-hover:text-blue-600 transition-colors">
-                                {info.title}
-                              </h3>
-                              <p className="text-gray-500 text-xs mt-1 group-hover:text-blue-400 transition-colors">
-                                {info.description}
-                              </p>
-                            </div>
-                            <div>
-                              {selectedCategory === category ? (
-                                <BsCheckCircleFill className="text-blue-500 text-lg" />
-                              ) : (
-                                <div className="w-5 h-5 rounded-full border-2 border-gray-300 group-hover:border-blue-400 transition-colors" />
-                              )}
-                            </div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                    {formErrors.category && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <BsExclamationCircleFill className="mr-1" />
-                        {formErrors.category}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-xl hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {loading ? (
-                      <div className="flex items-center justify-center">
-                        <div className="animate-spin -ml-1 mr-3 h-5 w-5 text-white">
-                          {/* Removed problematic SVG */}
-                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"></div>
-                        </div>
-                        Création du compte...
+                  {loading ? (
+                    <div className="flex items-center justify-center">
+                      <div className="animate-spin -ml-1 mr-3 h-5 w-5 text-white">
+                        {/* Removed problematic SVG */}
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"></div>
                       </div>
-                    ) : (
-                      <span className="flex items-center justify-center">
-                        <FaArrowRight className="mr-2" />
-                        Se connecter
-                      </span>
-                    )}
-                  </button>
-                </form>
-              </div>
+                      Connexion en cours...
+                    </div>
+                  ) : (
+                    <span className="flex items-center justify-center">
+                      <FaArrowRight className="mr-2" />
+                      Se connecter
+                    </span>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            {/* Register Form */}
+            <div
+              className={`transition-all duration-300 ease-out ${
+                tab === "register"
+                  ? "opacity-100 transform translate-x-0"
+                  : "opacity-0 transform translate-x-full absolute inset-0"
+              }`}
+            >
+              <form
+                onSubmit={(e) => handleEmailPasswordSubmit(e, false)}
+                className="space-y-4"
+              >
+                {/* Email */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
+                    <MdEmail className="mr-2 text-green-500" />
+                    Email
+                  </label>
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    value={registerForm.email}
+                    onChange={handleChange}
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.email
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
+                    placeholder="Votre email"
+                  />
+                  {formErrors.email && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.email}
+                    </p>
+                  )}
+                </div>
+                {/* Phone */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
+                    <MdPhone className="mr-2 text-green-500" />
+                    Numéro de téléphone
+                  </label>
+                  <input
+                    name="phone"
+                    type="tel"
+                    required
+                    value={registerForm.phone}
+                    onChange={handleChange}
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.phone
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 hover:border-green-300`}
+                    placeholder="Numéro de téléphone"
+                  />
+                  {formErrors.phone && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.phone}
+                    </p>
+                  )}
+                </div>
+                {/* Password */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
+                    <MdLock className="mr-2 text-green-500" />
+                    Mot de passe
+                  </label>
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    value={registerForm.password}
+                    onChange={handleChange}
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.password
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-blue-300`}
+                    placeholder="Votre mot de passe (min 8 caractères)"
+                  />
+                  {formErrors.password && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.password}
+                    </p>
+                  )}
+                </div>
+                {/* Confirm Password */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center">
+                    <MdLock className="mr-2 text-green-500" />
+                    Confirmation du mot de passe
+                  </label>
+                  <input
+                    name="password_confirmation"
+                    type="password"
+                    required
+                    value={registerForm.password_confirmation || ""}
+                    onChange={handleChange}
+                    className={`w-full px-4 py-3 border ${
+                      formErrors.password_confirmation
+                        ? "border-red-300 bg-red-50"
+                        : "border-gray-200 bg-white"
+                    } rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 hover:border-green-300`}
+                    placeholder="Confirmez le mot de passe"
+                  />
+                  {formErrors.password_confirmation && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.password_confirmation}
+                    </p>
+                  )}
+                </div>
+                
+                <div className="space-y-3">
+                  <label className="block text-sm font-medium text-gray-700">
+                    Qu'est-ce qui vous décrit le mieux ?
+                  </label>
+                  <div className="space-y-2">
+                    {Object.entries(categoryInfo)
+                      .filter(([category]) => !allowedCategories || allowedCategories.includes(category))
+                      .map(([category, info]) => (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => handleCategorySelect(category)}
+                        className={`w-full p-4 sm:p-5 rounded-xl sm:rounded-2xl border ${
+                          selectedCategory === category
+                            ? "bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 shadow-md"
+                            : "bg-white border-gray-200 hover:border-blue-300 hover:shadow-md"
+                        } transition-all duration-300 group`}
+                      >
+                        <div className="flex items-center space-x-3 sm:space-x-4">
+                          <div
+                            className={`p-2 sm:p-3 rounded-xl bg-gradient-to-r ${info.color} text-white`}
+                          >
+                            {info.icon}
+                          </div>
+                          <div className="flex-1 text-left">
+                            <h3 className="font-semibold text-gray-900 text-sm sm:text-base group-hover:text-blue-600 transition-colors">
+                              {info.title}
+                            </h3>
+                            <p className="text-gray-500 text-xs mt-1 group-hover:text-blue-400 transition-colors">
+                              {info.description}
+                            </p>
+                          </div>
+                          <div>
+                            {selectedCategory === category ? (
+                              <BsCheckCircleFill className="text-blue-500 text-lg" />
+                            ) : (
+                              <div className="w-5 h-5 rounded-full border-2 border-gray-300 group-hover:border-blue-400 transition-colors" />
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  {formErrors.category && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <BsExclamationCircleFill className="mr-1" />
+                      {formErrors.category}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-medium rounded-xl hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {loading ? (
+                    <div className="flex items-center justify-center">
+                      <div className="animate-spin -ml-1 mr-3 h-5 w-5 text-white">
+                        {/* Removed problematic SVG */}
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"></div>
+                      </div>
+                      Création du compte...
+                    </div>
+                  ) : (
+                    <span className="flex items-center justify-center">
+                      <FaArrowRight className="mr-2" />
+                      Continuer
+                    </span>
+                  )}
+                </button>
+              </form>
             </div>
           </div>
+        </div>  
         )}
 
         {/* Category Selection */}
@@ -1648,7 +1855,7 @@ function Auth({ allowedCategories = null }) {
                   : setStep("role")
               }
             />
-
+            {/* Score widget rendered at top-level for consistent fixed positioning */}
             <div className="text-center mb-8 animate-in fade-in duration-700 delay-200">
               <div className="mb-4">
                 <div
@@ -1656,6 +1863,11 @@ function Auth({ allowedCategories = null }) {
                 >
                   {categoryInfo[selectedCategory].icon}
                 </div>
+                {roleTitle && (
+                  <div className="text-sm sm:text-base font-semibold text-gray-800 mb-1">
+                    {roleTitle}
+                  </div>
+                )}
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2 animate-in slide-in-from-top-4 duration-500 delay-400">
                   Complétez votre profil
                 </h1>
@@ -2248,6 +2460,57 @@ function Auth({ allowedCategories = null }) {
                     <p className="text-xs text-gray-500 mt-1">Optionnel - Améliore votre visibilité</p>
                   </div>
 
+                  {/* Photos du cabinet (professionnels) */}
+                  <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
+                    <h3 className="text-lg font-semibold text-blue-700 mb-4 flex items-center">
+                      <AiOutlineUpload className="mr-2" />
+                      Photos du cabinet (jusqu'à 6)
+                    </h3>
+                    <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-blue-400 transition-colors">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.files || []);
+                          setRegisterForm(prev => {
+                            const existing = Array.isArray(prev.imgs) ? prev.imgs : [];
+                            const combined = [...existing, ...picked].slice(0, 6);
+                            return { ...prev, imgs: combined };
+                          });
+                          // reset input so the same files can be re-selected if removed
+                          e.target.value = null;
+                        }}
+                        className="hidden"
+                        id="imgs-pro"
+                      />
+                      <label htmlFor="imgs-pro" className="cursor-pointer">
+                        <AiOutlineUpload className="mx-auto h-12 w-12 text-gray-400 mb-2" />
+                        <p className="text-sm text-gray-600">
+                          Cliquez pour ajouter jusqu'à 6 photos de votre cabinet
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">PNG, JPG jusqu'à 5MB chacun</p>
+                      </label>
+                    </div>
+                    {Array.isArray(registerForm.imgs) && registerForm.imgs.length > 0 && (
+                      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {registerForm.imgs.map((file, idx) => (
+                          <div key={idx} className="relative border border-gray-200 rounded-lg p-2 text-left">
+                            <div className="text-xs text-gray-700 truncate" title={file.name}>{file.name}</div>
+                            <button
+                              type="button"
+                              onClick={() => setRegisterForm(prev => ({ ...prev, imgs: prev.imgs.filter((_, i) => i !== idx) }))}
+                              className="absolute top-1 right-1 text-red-500 hover:text-red-700"
+                              aria-label={`Supprimer l'image ${idx + 1}`}
+                            >
+                              <FaTrash />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Diplômes */}
                   <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
                     <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
@@ -2801,7 +3064,8 @@ function Auth({ allowedCategories = null }) {
                     <p className="text-xs text-gray-500 mt-2">Contact à joindre en cas d'urgence ou d'indisponibilité</p>
                   </div>
 
-                  {/* Rendez-vous patients suivis uniquement */}
+                  {/* Rendez-vous patients suivis uniquement (hide for pharmacie/parapharmacie) */}
+                  {(!['pharmacie','parapharmacie'].includes(selectedRole?.name)) && (
                   <div className="rounded-xl border border-yellow-100 bg-white p-6 shadow-sm">
                     <h3 className="text-lg font-semibold text-yellow-700 mb-4 flex items-center">
                       <FaUserCheck className="mr-2" />
@@ -2837,6 +3101,7 @@ function Auth({ allowedCategories = null }) {
                     </label>
                     <p className="text-xs text-gray-500 mt-2">Cochez si vous ne prenez que les patients que vous suivez déjà</p>
                   </div>
+                  )}
 
                 </div>
               )}
@@ -3078,8 +3343,8 @@ function Auth({ allowedCategories = null }) {
                         <p className="text-xs text-gray-500 mt-2">Description générale qui apparaîtra dans les résultats de recherche</p>
                       </div>
 
-                      {/* Pharmacy/Parapharmacie Guard Field */}
-                      {(selectedRole.name === "pharmacie" || selectedRole.name === "parapharmacie") && (
+                      {/* Guard Field - Pharmacie only */}
+                      {(selectedRole?.name === "pharmacie") && (
                         <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
                           <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
                             <FaUserCheck className="mr-2" />
@@ -3094,7 +3359,7 @@ function Auth({ allowedCategories = null }) {
                               className="w-5 h-5 text-purple-600 border-2 border-gray-300 rounded focus:ring-purple-500 focus:ring-2"
                             />
                             <span className="text-gray-700 font-medium">
-                              Cette {selectedRole.name} assure un service de garde
+                              Cette pharmacie assure un service de garde
                             </span>
                           </label>
                           <p className="text-xs text-gray-500 mt-2">
@@ -3135,6 +3400,56 @@ function Auth({ allowedCategories = null }) {
                           placeholder="Certifications, partenariats, prix, distinctions, informations pratiques..."
                         />
                         <p className="text-xs text-gray-500 mt-2">Ajoutez toute information utile pour valoriser votre établissement</p>
+                      </div>
+
+                      {/* Photos de l'établissement (organisations) */}
+                      <div className="rounded-xl border border-purple-100 bg-white p-6 shadow-sm">
+                        <h3 className="text-lg font-semibold text-purple-700 mb-4 flex items-center">
+                          <AiOutlineUpload className="mr-2" />
+                          Photos de l'établissement (jusqu'à 6)
+                        </h3>
+                        <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-purple-400 transition-colors">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={(e) => {
+                              const picked = Array.from(e.target.files || []);
+                              setRegisterForm(prev => {
+                                const existing = Array.isArray(prev.imgs) ? prev.imgs : [];
+                                const combined = [...existing, ...picked].slice(0, 6);
+                                return { ...prev, imgs: combined };
+                              });
+                              e.target.value = null;
+                            }}
+                            className="hidden"
+                            id="imgs-org"
+                          />
+                          <label htmlFor="imgs-org" className="cursor-pointer">
+                            <AiOutlineUpload className="mx-auto h-12 w-12 text-gray-400 mb-2" />
+                            <p className="text-sm text-gray-600">
+                              Cliquez pour ajouter jusqu'à 6 photos de votre établissement
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">PNG, JPG jusqu'à 5MB chacun</p>
+                          </label>
+                        </div>
+                        {Array.isArray(registerForm.imgs) && registerForm.imgs.length > 0 && (
+                          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {registerForm.imgs.map((file, idx) => (
+                              <div key={idx} className="relative border border-gray-200 rounded-lg p-2 text-left">
+                                <div className="text-xs text-gray-700 truncate" title={file.name}>{file.name}</div>
+                                <button
+                                  type="button"
+                                  onClick={() => setRegisterForm(prev => ({ ...prev, imgs: prev.imgs.filter((_, i) => i !== idx) }))}
+                                  className="absolute top-1 right-1 text-red-500 hover:text-red-700"
+                                  aria-label={`Supprimer l'image ${idx + 1}`}
+                                >
+                                  <FaTrash />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Moyens de paiement */}
@@ -3282,7 +3597,8 @@ function Auth({ allowedCategories = null }) {
                         <p className="text-xs text-gray-500 mt-2">Informations de contact en cas d'urgence médicale</p>
                       </div>
 
-                      {/* RDV patients suivis uniquement */}
+                      {/* RDV patients suivis uniquement (hide for pharmacie/parapharmacie) */}
+                      {(!['pharmacie','parapharmacie'].includes(selectedRole?.name)) && (
                       <div className="rounded-xl border border-yellow-100 bg-white p-6 shadow-sm">
                         <h3 className="text-lg font-semibold text-yellow-700 mb-4 flex items-center">
                           <FaUserCheck className="mr-2" />
@@ -3312,6 +3628,7 @@ function Auth({ allowedCategories = null }) {
                           </span>
                         </label>
                       </div>
+                      )}
                     </div>
 
                     {/* Horaires de travail - Dropdown Selectors */}
@@ -3419,6 +3736,7 @@ function Auth({ allowedCategories = null }) {
         )}
       </div>
     </div>
+    </React.Fragment>
   );
 }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
   FaUser, 
   FaMapMarkerAlt, 
@@ -15,20 +15,43 @@ import {
   FaBus,
   FaShieldAlt,
   FaExternalLinkAlt,
-  FaCopy
+  FaCopy,
+  FaChevronLeft,
+  FaChevronRight
 } from 'react-icons/fa';
 import api from '../api';
 import AppointmentBooking from './AppointmentBooking';
+import { Slide } from 'react-slideshow-image';
+import 'react-slideshow-image/dist/styles.css';
 import { createSlug } from '../utils/slugUtils';
+import placeholderNoImg from '../styles/placeholdernoimg.jpg';
+
+// Helper to resolve image URLs to backend origin
+const resolveImageUrl = (path) => {
+  if (!path) return '';
+  if (typeof path === 'string') path = path.replace(/\\/g, '/');
+  if (/^https?:\/\//i.test(path)) return path;
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+  let p = path.startsWith('/') ? path : `/${path}`;
+  if (!p.startsWith('/storage/')) {
+    if (/^\/(imgs|profiles|clinic|parapharmacie|pharmacie|labo|radiologie)\//i.test(p)) {
+      p = `/storage${p}`;
+    }
+  }
+  return `${origin}${p}`;
+};
 
 const DoctorProfile = () => {
   const { nameSlug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [doctor, setDoctor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [bookingDialog, setBookingDialog] = useState({ isOpen: false });
   const [activeSection, setActiveSection] = useState('essentiel');
   const [copied, setCopied] = useState(false);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   
   // Refs for scroll sections
   const essentielRef = useRef(null);
@@ -41,13 +64,44 @@ const DoctorProfile = () => {
       setLoading(true);
       try {
         // Extract ID from localStorage or URL state
-        const storedProfileData = localStorage.getItem(`profile_${nameSlug}`);
         let profileId = null;
-        
-        if (storedProfileData) {
-          const data = JSON.parse(storedProfileData);
-          // removed debug logging
-          profileId = data.id;
+        let storedProfileData = null;
+        if (nameSlug) {
+          try { storedProfileData = localStorage.getItem(`profile_${nameSlug}`); } catch (_) {}
+          if (storedProfileData) {
+            try {
+              const data = JSON.parse(storedProfileData);
+              profileId = data?.id || null;
+            } catch (_) {}
+          }
+        }
+        // Fallback: last stored public profile id
+        if (!profileId) {
+          try {
+            const lastId = localStorage.getItem('last_public_profile_id');
+            if (lastId) profileId = lastId;
+          } catch (_) {}
+        }
+        // Fallback: scan any profile_* key
+        if (!profileId) {
+          try {
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith('profile_')) {
+                const v = localStorage.getItem(k);
+                if (!v) continue;
+                try { const d = JSON.parse(v); if (d?.id) { profileId = d.id; break; } } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }
+        // Fallback: read id from query string if not in localStorage
+        if (!profileId) {
+          try {
+            const qs = new URLSearchParams(location.search);
+            const idParam = qs.get('id');
+            if (idParam) profileId = idParam;
+          } catch (_) {}
         }
         
         if (!profileId) {
@@ -97,8 +151,12 @@ const DoctorProfile = () => {
               throw error;
             }
           }
-          // removed debug logging
-          setDoctor(response.data);
+          // Prefer nested data when API wraps the payload
+          const payload = response.data?.data ?? response.data;
+          setDoctor(payload);
+          try {
+            if (payload?.id) localStorage.setItem('last_public_profile_id', String(payload.id));
+          } catch (_) {}
         }
       } catch (error) {
         console.error('Error fetching doctor:', error);
@@ -108,7 +166,7 @@ const DoctorProfile = () => {
       }
     };
     fetchDoctor();
-  }, [nameSlug]);
+  }, [nameSlug, location.search]);
 
   // Scroll spy effect to update active section
   useEffect(() => {
@@ -373,7 +431,7 @@ const DoctorProfile = () => {
             <div className="w-32 h-32 bg-gradient-to-br from-blue-100 to-blue-200 rounded-full flex items-center justify-center flex-shrink-0 border-2 border-blue-200">
               {profile?.profile_image ? (
                 <img
-                  src={profile.profile_image}
+                  src={resolveImageUrl(profile.profile_image)}
                   alt={doctor.name}
                   className="w-full h-full object-cover rounded-full"
                 />
@@ -714,38 +772,115 @@ const DoctorProfile = () => {
               );
             })()}
 
-            {/* Gallery */}
+            {/* Galerie - Slider */}
             <div className="bg-white border border-gray-200 p-6">
               <h3 className="text-xl font-bold text-gray-900 mb-4">Galerie</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {(() => {
-                  let gallery = [];
+              {(() => {
+                // Build images list from multiple possible sources (imgs preferred)
+                const API_ORIGIN = (api?.defaults?.baseURL || '').replace(/\/api$/, '');
+                const pathOnly = (u) => {
+                  if (!u) return '';
                   try {
-                    if (typeof doctor.gallery === 'string') {
-                      gallery = JSON.parse(doctor.gallery);
-                    } else if (Array.isArray(doctor.gallery)) {
-                      gallery = doctor.gallery;
-                    }
-                  } catch (e) {
-                    gallery = [];
+                    const m = String(u).match(/^https?:\/\/[^/]+(\/.*)$/i);
+                    return m ? m[1] : String(u);
+                  } catch (_) { return String(u); }
+                };
+                const normalize = (p) => {
+                  if (!p) return '';
+                  const s = String(p).replace(/\\/g, '/');
+                  if (s.startsWith('http')) return s;
+                  const raw = pathOnly(s);
+                  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
+                  const rel = withSlash.startsWith('/storage/') ? withSlash : `/storage/${withSlash.replace(/^\/?storage\//,'').replace(/^\//,'')}`;
+                  return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+                };
+
+                const collect = (val) => {
+                  if (!val) return [];
+                  if (Array.isArray(val)) return val;
+                  if (typeof val === 'string') {
+                    try { const parsed = JSON.parse(val); return Array.isArray(parsed) ? parsed : [val]; } catch (_) { return [val]; }
                   }
-                  
-                  // If no gallery images, show placeholder that takes full width
-                  if (!gallery || gallery.length === 0) {
-                    return (
-                      <div className="col-span-full bg-white rounded-lg overflow-hidden shadow-sm">
-                        <img src={require('../styles/placeholdernoimg.jpg')} alt="Placeholder" className="w-full h-48 object-cover" />
-                      </div>
-                    );
-                  }
-                  
-                  return gallery.map((image, index) => (
-                    <div key={index} className="bg-white rounded-lg overflow-hidden shadow-sm">
-                      <img src={image} alt={`Gallery ${index + 1}`} className="w-full h-32 object-cover" />
+                  return [];
+                };
+
+                let imgs = [];
+                imgs = imgs
+                  // top-level (from /medecins publicShow or our enhanced /medecins/{id})
+                  .concat(collect(doctor?.imgs))
+                  .concat(collect(doctor?.gallery))
+                  // nested profile from /users/{id} (patient profile object)
+                  .concat(collect(doctor?.profile?.imgs))
+                  .concat(collect(doctor?.profile?.gallery))
+                  // nested professional profiles when using /users/{id}
+                  .concat(collect(doctor?.medecinProfile?.imgs))
+                  .concat(collect(doctor?.kineProfile?.imgs))
+                  .concat(collect(doctor?.orthophonisteProfile?.imgs))
+                  .concat(collect(doctor?.psychologueProfile?.imgs))
+                  .concat(collect(doctor?.medecinProfile?.gallery))
+                  .concat(collect(doctor?.kineProfile?.gallery))
+                  .concat(collect(doctor?.orthophonisteProfile?.gallery))
+                  .concat(collect(doctor?.psychologueProfile?.gallery))
+                  .filter(Boolean);
+
+                if (!imgs || imgs.length === 0) {
+                  return (
+                    <div className="col-span-full bg-gray-100 rounded-lg overflow-hidden shadow-sm">
+                      <img
+                        src={placeholderNoImg}
+                        alt="Placeholder"
+                        className="w-full h-40 sm:h-48 md:h-56 lg:h-64 object-contain p-2"
+                        onError={(e) => {
+                          try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
+                        }}
+                      />
                     </div>
-                  ));
-                })()}
-              </div>
+                  );
+                }
+
+                return (
+                  <div className="w-full max-w-2xl mx-auto">
+                    <Slide
+                      arrows
+                      indicators
+                      canSwipe
+                      autoplay
+                      duration={3200}
+                      transitionDuration={500}
+                      slidesToShow={1}
+                      pauseOnHover
+                      prevArrow={
+                        <button type="button" className="!bg-white/95 hover:!bg-white text-gray-700 rounded-full p-2.5 shadow ring-1 ring-gray-200">
+                          <FaChevronLeft className="w-4 h-4" />
+                        </button>
+                      }
+                      nextArrow={
+                        <button type="button" className="!bg-white/95 hover:!bg-white text-gray-700 rounded-full p-2.5 shadow ring-1 ring-gray-200">
+                          <FaChevronRight className="w-4 h-4" />
+                        </button>
+                      }
+                    >
+                      {imgs.map((item, i) => {
+                        const src = normalize(item);
+                        return (
+                          <div key={i} className="flex items-center justify-center h-40 sm:h-48 md:h-56 lg:h-64 bg-gray-100 p-1 sm:p-1.5 select-none">
+                            <img
+                              src={src}
+                              alt={`Photo ${i + 1}`}
+                              className="object-contain w-full h-full rounded-md shadow-sm"
+                              draggable={false}
+                              onDragStart={(e) => { try { e.preventDefault(); } catch (_) {} }}
+                              onError={(e) => {
+                                try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </Slide>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Fallback if no presentation content at all */}

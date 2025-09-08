@@ -16,18 +16,20 @@ api.interceptors.request.use(
     const token = localStorage.getItem('token');
     
     // Only add auth header for protected routes, not for public search
-    const publicRoutes = ['/users', '/medecins', '/organizations', '/profiles', '/annonces', '/site-stats', '/register', '/check-email', '/check-availability'];
-    const isPublicRoute = publicRoutes.some(route => {
+    const publicRoutes = ['/users', '/medecins', '/profiles', '/annonces', '/site-stats', '/register', '/check-email', '/check-availability'];
+    const isOrganizationsPublic = (config.method?.toLowerCase() === 'get') && (config.url?.startsWith('/organizations'));
+    const isOrganizationsRegister = config.url === '/organizations/register' || config.url?.startsWith('/organizations/register');
+    const isPublicRoute = isOrganizationsPublic || isOrganizationsRegister || publicRoutes.some(route => {
       // Check if it's a public profile view (with ID) or a public list
-      if (route === '/users' || route === '/medecins' || route === '/organizations' || route === '/profiles') {
+      if (route === '/users' || route === '/medecins' || route === '/profiles') {
         // Allow both list endpoints and individual profile endpoints to be public
         return config.url?.startsWith(route);
       }
       // Special case for registration and auth endpoints
-      if (route === '/register' || route === '/check-email' || route === '/check-availability') {
+      if (route === '/register' || route === '/check-email' || route === '/check-availability' || route === '/annonces' || route === '/site-stats') {
         return config.url?.includes(route);
       }
-      return config.url?.includes(route);
+      return false;
     });
     
     // If token exists and it's not a public route, add it to authorization header

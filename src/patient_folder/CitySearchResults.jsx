@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { FaSearch, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaChevronLeft, FaChevronRight, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser } from 'react-icons/fa';
+import { FaSearch, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaChevronLeft, FaChevronRight, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser, FaSignOutAlt, FaChevronUp } from 'react-icons/fa';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
+ 
  
 
 // Helper function to map organization types to role IDs
@@ -148,13 +149,116 @@ const CitySearchResults = () => {
   const [totalResults, setTotalResults] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const resultsPerPage = 20;
-  const [sortBy, setSortBy] = useState('relevance');
+  const [sortBy, setSortBy] = useState(() => {
+    try { return localStorage.getItem('search_sort') || 'relevance'; } catch (_) { return 'relevance'; }
+  });
   const [selectedProfessional, setSelectedProfessional] = useState(null);
   const [activeTab, setActiveTab] = useState('essentiel');
   const [user, setUser] = useState(null);
   const [isPatient, setIsPatient] = useState(false);
+  // Logout: clear session and return to home
+  const handleLogout = useCallback(() => {
+    try {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    } catch (_) {}
+    setUser(null);
+    setIsPatient(false);
+    navigate('/');
+  }, [navigate]);
+  // Fallback session from localStorage for immediate header render
+  const session = useMemo(() => {
+    try {
+      const t = localStorage.getItem('token');
+      const raw = localStorage.getItem('user');
+      if (t && raw) {
+        const parsed = JSON.parse(raw);
+        const role = parsed?.role?.name || parsed?.role || parsed?.role_name || '';
+        const isPat = String(role).toLowerCase() === 'patient';
+        return { u: parsed, isPat };
+      }
+    } catch (_) {}
+    return { u: null, isPat: false };
+  }, [user]);
+  // Effective session values for immediate render
+  const effectiveUser = user || session.u;
+  const effectiveIsPatient = isPatient || session.isPat;
+  // Load user session for header controls
+  useEffect(() => {
+    try {
+      const token = localStorage.getItem('token');
+      const raw = localStorage.getItem('user');
+      if (token && raw) {
+        const parsed = JSON.parse(raw);
+        setUser(parsed);
+        const role = parsed?.role?.name || parsed?.role || parsed?.role_name || '';
+        setIsPatient(String(role).toLowerCase() === 'patient');
+      }
+    } catch (_) {}
+  }, []);
+
+  // Fallback: if token exists but no cached user, fetch current user
+  useEffect(() => {
+    const init = async () => {
+      try {
+        if (user) return;
+        const token = localStorage.getItem('token');
+        const raw = localStorage.getItem('user');
+        if (!token || raw) return;
+        const res = await api.get('/user', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const u = res.data;
+        setUser(u);
+        const roleName = u?.role?.name || u?.role || u?.role_name || '';
+        setIsPatient(String(roleName).toLowerCase() === 'patient');
+        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+      } catch (_) {}
+    };
+    init();
+  }, [user]);
   const [baseResults, setBaseResults] = useState([]);
+  const mapContainerRef = useRef(null); // DOM container for map
+  const mapInstanceRef = useRef(null);  // window.L map instance
+  const markersLayerRef = useRef(null); // simple marker layer (no clustering)
+  const markersIndexRef = useRef(new Map()); // id -> Leaflet marker
+  const [mapLoading, setMapLoading] = useState(false);
+  const [geoTotal, setGeoTotal] = useState(0);
+  const [geoDone, setGeoDone] = useState(0);
+  const geocodeCacheRef = useRef({});
+  const focusProfileRef = useRef(null);
   
+  const [geocodeCache, setGeocodeCache] = useState({});
+  const defaultCenter = { lat: 31.7917, lng: -7.0926 }; // Morocco approx center
+  const cityCenters = useMemo(() => ({
+    Casablanca: { lat: 33.5731, lng: -7.5898 },
+    Rabat: { lat: 34.0209, lng: -6.8416 },
+    Marrakech: { lat: 31.6295, lng: -7.9811 },
+    'Fès': { lat: 34.0181, lng: -5.0078 },
+    Agadir: { lat: 30.4278, lng: -9.5981 },
+    Tanger: { lat: 35.7595, lng: -5.8340 },
+  }), []);
+
+  // Restore geocode cache
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('geocode_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setGeocodeCache(parsed);
+        geocodeCacheRef.current = parsed;
+      }
+    } catch (_) {}
+  }, []);
+
+  // Persist geocode cache
+  useEffect(() => {
+    geocodeCacheRef.current = geocodeCache;
+    try {
+      localStorage.setItem('geocode_cache', JSON.stringify(geocodeCache));
+    } catch (_) {}
+  }, [geocodeCache]);
+
   // Get search parameters from URL
   const urlSearchQuery = searchParams.get('q') || '';
   const urlSelectedRaw = searchParams.get('specialty') || '';
@@ -169,6 +273,7 @@ const CitySearchResults = () => {
   const [searchQuery, setSearchQuery] = useState(urlSearchQuery);
   const [cityInput, setCityInput] = useState(city || '');
   const [filteredCities, setFilteredCities] = useState(cities);
+  const [cityQuery, setCityQuery] = useState('');
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const cityDropdownRef = useRef(null);
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
@@ -180,7 +285,22 @@ const CitySearchResults = () => {
   const [selectedAvailability, setSelectedAvailability] = useState([]);
   const [isFiltering, setIsFiltering] = useState(false);
   const [animationKey, setAnimationKey] = useState(0);
-  // Removed pharmacy/parapharmacy info popovers per request
+  const [highlightId, setHighlightId] = useState(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  // Persist filter selections locally for back-navigation and direct visits
+  useEffect(() => {
+    try {
+      const payload = {
+        selectedSpecialties,
+        selectedTimeSlots,
+        selectedAvailability,
+        searchQuery,
+        cityInput,
+      };
+      localStorage.setItem('search_filters', JSON.stringify(payload));
+    } catch (_) {}
+  }, [selectedSpecialties, selectedTimeSlots, selectedAvailability, searchQuery, cityInput]);
 
   // A11y and animation helpers
   const mobilePanelTitleRef = useRef(null);
@@ -247,6 +367,21 @@ const CitySearchResults = () => {
     }
   }, [showFilterDropdown, isDesktop]);
 
+  // Persist sort selection
+  useEffect(() => {
+    try { localStorage.setItem('search_sort', sortBy); } catch (_) {}
+  }, [sortBy]);
+
+  // Show scroll-to-top button
+  useEffect(() => {
+    const onScroll = () => {
+      try { setShowScrollTop(window.scrollY > 400); } catch (_) {}
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   // Close with animation depending on viewport
   const closeFilterPanel = useCallback(() => {
     if (!showFilterDropdown) return;
@@ -289,14 +424,22 @@ const CitySearchResults = () => {
     }
   }, [showFilterDropdown, isDesktop]);
 
-  // Update filtered cities as user types
+  // Update filtered cities based on typed query (not the selected city value)
   useEffect(() => {
-    if (cityInput && cityInput.trim().length > 0) {
-      setFilteredCities(cities.filter(c => c.toLowerCase().includes(cityInput.toLowerCase())));
+    if (cityQuery && cityQuery.trim().length > 0) {
+      setFilteredCities(cities.filter(c => c.toLowerCase().includes(cityQuery.toLowerCase())));
     } else {
       setFilteredCities(cities);
     }
-  }, [cityInput]);
+  }, [cityQuery]);
+
+  // When opening the city dropdown, always show the full unfiltered list initially
+  useEffect(() => {
+    if (showCityDropdown) {
+      setCityQuery('');
+      setFilteredCities(cities);
+    }
+  }, [showCityDropdown]);
 
   // Sync filters with URL parameters
   useEffect(() => {
@@ -314,6 +457,282 @@ const CitySearchResults = () => {
     const cleanedAvail = availArr.filter(a => a !== 'Téléconsultation disponible');
     setSelectedAvailability(cleanedAvail);
   }, [searchParams]);
+
+  // Rehydrate filters from localStorage if URL has no filters (keeps filters when returning from profile)
+  useEffect(() => {
+    const hasUrlFilters = !!(searchParams.get('specialty') || searchParams.get('time') || searchParams.get('availability'));
+    if (hasUrlFilters) return;
+    try {
+      const raw = localStorage.getItem('search_filters');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved) return;
+      if (Array.isArray(saved.selectedSpecialties)) setSelectedSpecialties(saved.selectedSpecialties);
+      if (Array.isArray(saved.selectedTimeSlots)) setSelectedTimeSlots(saved.selectedTimeSlots);
+      if (Array.isArray(saved.selectedAvailability)) setSelectedAvailability(saved.selectedAvailability);
+      if (typeof saved.searchQuery === 'string') setSearchQuery(saved.searchQuery);
+      if (typeof saved.cityInput === 'string') setCityInput(saved.cityInput);
+      // Update URL to reflect restored filters so back/forward keeps state
+      const params = new URLSearchParams();
+      if (saved.searchQuery) params.set('q', saved.searchQuery);
+      if (saved.selectedSpecialties?.length) params.set('specialty', saved.selectedSpecialties.join(','));
+      if (saved.selectedTimeSlots?.length) params.set('time', saved.selectedTimeSlots.join(','));
+      if (saved.selectedAvailability?.length) params.set('availability', saved.selectedAvailability.join(','));
+      const savedCi = (saved.cityInput || '').trim();
+      const hasCityParam = !!city;
+      const nextCity = hasCityParam && savedCi && savedCi.toLowerCase() !== 'toutes les villes' ? savedCi : '';
+      const qs = params.toString();
+      const url = nextCity ? `/recherche/${encodeURIComponent(nextCity)}${qs ? `?${qs}` : ''}` : `/recherche${qs ? `?${qs}` : ''}`;
+      navigate(url, { replace: true });
+    } catch (_) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Lazy initialize Leaflet map when the container enters viewport
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+    let observer;
+    let retryTimer;
+    const initMap = () => {
+      const L = window.L;
+      if (!L || !mapContainerRef.current || mapInstanceRef.current) return;
+      const map = L.map(mapContainerRef.current, { scrollWheelZoom: true, zoomControl: true, preferCanvas: true });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        updateWhenIdle: true,
+        keepBuffer: 2,
+      }).addTo(map);
+      // Use a simple LayerGroup to avoid grouping markers
+      const group = L.layerGroup();
+      map.addLayer(group);
+      map.setView([defaultCenter.lat, defaultCenter.lng], 6);
+      mapInstanceRef.current = map;
+      markersLayerRef.current = group;
+    };
+    const onIntersect = (entries) => {
+      if (entries[0]?.isIntersecting) {
+        if (window.L) {
+          initMap();
+          if (observer) observer.disconnect();
+        } else {
+          // Retry until Leaflet script is ready
+          retryTimer = setInterval(() => {
+            if (window.L) {
+              initMap();
+              if (observer) observer.disconnect();
+              clearInterval(retryTimer);
+              retryTimer = null;
+            }
+          }, 150);
+          // Safety stop after 10s
+          setTimeout(() => { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }, 10000);
+        }
+      }
+    };
+    observer = new IntersectionObserver(onIntersect, { root: null, threshold: 0.1 });
+    observer.observe(mapContainerRef.current);
+    return () => {
+      if (observer) observer.disconnect();
+      if (retryTimer) clearInterval(retryTimer);
+    };
+  }, [mapContainerRef.current]);
+
+  // Geocode and render markers (free Nominatim) for ALL filtered results
+  useEffect(() => {
+    const L = window.L;
+    if (!L || !mapInstanceRef.current || !markersLayerRef.current) return;
+    let cancelled = false;
+    const run = async () => {
+      setMapLoading(true);
+      const list = Array.isArray(doctors) ? doctors : [];
+      const nextCache = { ...geocodeCacheRef.current };
+      let cacheChanged = false;
+      const group = markersLayerRef.current;
+      group.clearLayers();
+      markersIndexRef.current.clear();
+      const bounds = L.latLngBounds([]);
+      // Build unique addresses to minimize geocoding
+      const items = list.map((item) => {
+        const a = item.adresse || item.profile_data?.adresse || '';
+        const v = item.ville || item.profile_data?.ville || '';
+        const address = [a, v, 'Maroc'].filter(Boolean).join(', ');
+        const title = getNameForSlug(item);
+        const slug = createSlug(title);
+        const latRaw = item.latitude ?? item.lat ?? item.profile_data?.latitude ?? item.profile_data?.lat;
+        const lngRaw = item.longitude ?? item.lng ?? item.profile_data?.longitude ?? item.profile_data?.lng;
+        const latNum = typeof latRaw === 'string' ? parseFloat(latRaw) : latRaw;
+        const lngNum = typeof lngRaw === 'string' ? parseFloat(lngRaw) : lngRaw;
+        const hasCoords = Number.isFinite(latNum) && Number.isFinite(lngNum);
+        return { id: item.id, address, title, slug, cityName: v, coords: hasCoords ? { lat: latNum, lng: lngNum } : null };
+      }).filter((x) => x.address || x.coords);
+
+      // Direct items with precomputed coordinates (fast path)
+      const directItems = items.filter((it) => !!it.coords);
+      const toGeocodeItems = items.filter((it) => !it.coords && it.address);
+
+      const addressMap = new Map();
+      for (const it of toGeocodeItems) {
+        if (!addressMap.has(it.address)) addressMap.set(it.address, []);
+        addressMap.get(it.address).push(it);
+      }
+      setGeoTotal(items.length);
+      setGeoDone(directItems.length);
+
+      // Resolve all positions first (from cache or by geocoding), then add markers at once
+      const resolved = [];
+      const pushResolved = (pos, payloads) => {
+        for (const p of payloads) {
+          resolved.push({ pos, payload: p });
+          bounds.extend([pos.lat, pos.lng]);
+        }
+      };
+
+      // First add direct coordinate items (no geocoding)
+      for (const p of directItems) {
+        const pos = p.coords;
+        const marker = L.marker([pos.lat, pos.lng], { title: p.title });
+        marker.on('click', () => { if (focusProfileRef.current) focusProfileRef.current(p.id); });
+        group.addLayer(marker);
+        bounds.extend([pos.lat, pos.lng]);
+        markersIndexRef.current.set(p.id, marker);
+      }
+
+      // From cache (add markers immediately for cached addresses)
+      for (const [addr, listForAddr] of addressMap.entries()) {
+        if (cancelled) return;
+        const key = addr.toLowerCase();
+        if (nextCache[key]) {
+          // Add to map now for cached
+          for (const p of listForAddr) {
+            const pos = nextCache[key];
+            const marker = L.marker([pos.lat, pos.lng], { title: p.title });
+            marker.on('click', () => { if (focusProfileRef.current) focusProfileRef.current(p.id); });
+            group.addLayer(marker);
+            bounds.extend([pos.lat, pos.lng]);
+            markersIndexRef.current.set(p.id, marker);
+          }
+          setGeoDone((d) => d + listForAddr.length);
+        }
+      }
+
+      // Add quick fallback markers at city center for addresses not yet cached, to show something immediately
+      for (const [addr, listForAddr] of addressMap.entries()) {
+        if (cancelled) return;
+        const key = addr.toLowerCase();
+        if (nextCache[key]) continue;
+        // pick city center if available
+        const sample = listForAddr[0];
+        const cityCenter = sample?.cityName && cityCenters[sample.cityName] ? cityCenters[sample.cityName] : null;
+        const pos = cityCenter || defaultCenter;
+        for (const p of listForAddr) {
+          // if we already created a marker (shouldn't happen), skip
+          if (markersIndexRef.current.has(p.id)) continue;
+          const mk = L.marker([pos.lat, pos.lng], { title: p.title });
+          mk.on('click', () => { if (focusProfileRef.current) focusProfileRef.current(p.id); });
+          group.addLayer(mk);
+          markersIndexRef.current.set(p.id, mk);
+          bounds.extend([pos.lat, pos.lng]);
+        }
+      }
+
+      // Initial fit to show cached + fallback markers quickly
+      if (bounds.isValid()) {
+        mapInstanceRef.current.fitBounds(bounds, { padding: [30, 30] });
+      } else {
+        const hasCity = city && city !== 'Proximité' && city !== 'Toutes les villes' && city !== 'undefined';
+        const c = (hasCity && cityCenters[city]) ? cityCenters[city] : defaultCenter;
+        mapInstanceRef.current.setView([c.lat, c.lng], hasCity ? 12 : 6);
+      }
+
+      // Geocode missing addresses concurrently and add markers as they resolve (progressive)
+      const start = Math.max(0, (currentPage - 1) * resultsPerPage);
+      const pageIds = new Set(list.slice(start, start + resultsPerPage).map((it) => it.id));
+      const priorityTasks = [];
+      const otherTasks = [];
+      for (const [addr, listForAddr] of addressMap.entries()) {
+        const key = addr.toLowerCase();
+        if (!nextCache[key]) {
+          const isPriority = listForAddr.some((p) => pageIds.has(p.id));
+          (isPriority ? priorityTasks : otherTasks).push([addr, listForAddr]);
+        }
+      }
+      const missingTasks = priorityTasks.concat(otherTasks);
+
+      const CONCURRENCY = 5; // increased slightly for faster resolution while staying moderate
+      const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+      let idx = 0;
+      const worker = async () => {
+        while (!cancelled && idx < missingTasks.length) {
+          const myIndex = idx++;
+          const [addr, listForAddr] = missingTasks[myIndex];
+          const key = addr.toLowerCase();
+          try {
+            const paramsObj = { format: 'json', q: addr, limit: '1', addressdetails: '0', countrycodes: 'ma' };
+            if (hasCitySelected && cityCenters[city]) {
+              const c = cityCenters[city];
+              const dLat = 0.25, dLng = 0.3; // approx bounding box around city
+              const left = c.lng - dLng, right = c.lng + dLng, top = c.lat + dLat, bottom = c.lat - dLat;
+              // viewbox is left,top,right,bottom (lon,lat)
+              paramsObj.bounded = '1';
+              paramsObj.viewbox = `${left},${top},${right},${bottom}`;
+            }
+            const params = new URLSearchParams(paramsObj);
+            const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (res.ok) {
+              const data = await res.json();
+              if (Array.isArray(data) && data[0]) {
+                const pos = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+                nextCache[key] = pos;
+                cacheChanged = true;
+                for (const p of listForAddr) {
+                  const existing = markersIndexRef.current.get(p.id);
+                  if (existing) {
+                    existing.setLatLng([pos.lat, pos.lng]);
+                  } else {
+                    const marker = L.marker([pos.lat, pos.lng], { title: p.title });
+                    marker.on('click', () => { if (focusProfileRef.current) focusProfileRef.current(p.id); });
+                    group.addLayer(marker);
+                    markersIndexRef.current.set(p.id, marker);
+                  }
+                  bounds.extend([pos.lat, pos.lng]);
+                }
+                setGeoDone((d) => d + listForAddr.length);
+              }
+            }
+          } catch (_) {}
+          // small stagger to avoid burst
+          await delay(80);
+        }
+      };
+
+      const workers = Array.from({ length: Math.min(CONCURRENCY, missingTasks.length) }, () => worker());
+      await Promise.all(workers);
+
+      if (cancelled) return;
+      if (cacheChanged) setGeocodeCache(nextCache);
+      // Fit to markers if any
+      if (bounds.isValid()) {
+        mapInstanceRef.current.fitBounds(bounds, { padding: [30, 30] });
+      } else {
+        const hasCity = city && city !== 'Proximité' && city !== 'Toutes les villes' && city !== 'undefined';
+        const c = (hasCity && cityCenters[city]) ? cityCenters[city] : defaultCenter;
+        mapInstanceRef.current.setView([c.lat, c.lng], hasCity ? 12 : 6);
+      }
+      setMapLoading(false);
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [doctors, city, cityCenters, currentPage, resultsPerPage, geocodeCache]);
+
+  const hasCitySelected = city && city !== 'Proximité' && city !== 'Toutes les villes' && city !== 'undefined';
+  const mapCenter = useMemo(() => {
+    if (hasCitySelected && cityCenters[city]) return cityCenters[city];
+    return defaultCenter;
+  }, [hasCitySelected, city, cityCenters]);
+  const defaultZoom = hasCitySelected ? 12 : 6;
+
+  // removed old react-leaflet fit logic (now handled in geocoding effect)
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -368,42 +787,37 @@ const CitySearchResults = () => {
     setCityInput(city || '');
   }, [city]);
 
-  // Check if user is logged in patient
+  // Canonicalize 'Toutes les villes' route segment to base /recherche
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userData = localStorage.getItem('user');
-    
-    
-    if (token && userData) {
-      try {
-        const parsedUser = JSON.parse(userData);
-        
-        
-        const userRole = parsedUser.role || parsedUser.role_name || '';
-        
-        // Check if user is a patient by checking patient_profiles table via API
-        const checkPatientStatus = async () => {
-          try {
-            const response = await api.get(`/patient-profiles/${parsedUser.id}`);
-            if (response.data) {
-              setUser(parsedUser);
-              setIsPatient(true);
-            } else {
-            }
-          } catch (error) {
-            // Fallback: if user_id exists and no role fields are defined, assume patient
-            if (parsedUser.id && !parsedUser.role_id && !parsedUser.role && !parsedUser.role_name) {
-              setUser(parsedUser);
-              setIsPatient(true);
-            }
-          }
-        };
-        
-        checkPatientStatus();
-      } catch (error) {
-      }
-    } else {
+    if (!city) return;
+    if (String(city).toLowerCase() === 'toutes les villes') {
+      const qs = window.location.search || '';
+      navigate(`/recherche${qs}`, { replace: true });
     }
+  }, [city, navigate]);
+
+  // Determine if logged-in user is a patient (avoid calling non-existent /patient-profiles/{id})
+  useEffect(() => {
+    try {
+      const token = localStorage.getItem('token');
+      const raw = localStorage.getItem('user');
+      if (!token || !raw) return;
+      const parsed = JSON.parse(raw);
+      setUser(parsed);
+      const roleName = parsed?.role?.name || parsed?.role || parsed?.role_name || '';
+      setIsPatient(String(roleName).toLowerCase() === 'patient');
+      // If role missing in cached user, fetch /user once to hydrate
+      if (!roleName) {
+        api.get('/user').then((res) => {
+          const u = res?.data;
+          if (!u) return;
+          setUser(u);
+          const rn = u?.role?.name || u?.role || u?.role_name || '';
+          setIsPatient(String(rn).toLowerCase() === 'patient');
+          try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+        }).catch(() => {});
+      }
+    } catch (_) {}
   }, []);
 
   // Fetch data based on city and search query
@@ -545,6 +959,8 @@ const CitySearchResults = () => {
             role_name: 'pharmacie',
             horaire_start: pharmacy.horaire_start,
             horaire_end: pharmacy.horaire_end,
+            disponible: typeof pharmacy.disponible !== 'undefined' ? pharmacy.disponible : true,
+            vacation_mode: typeof pharmacy.vacation_mode !== 'undefined' ? pharmacy.vacation_mode : false,
             profile_data: {
               specialty: pharmacy.services,
               ville: pharmacy.ville,
@@ -561,7 +977,8 @@ const CitySearchResults = () => {
               etablissement_image: pharmacy.etablissement_image,
               profile_image: pharmacy.profile_image,
               gallery: pharmacy.gallery,
-              rating: pharmacy.rating
+              rating: pharmacy.rating,
+              disponible: typeof pharmacy.disponible !== 'undefined' ? pharmacy.disponible : true
             }
           }));
           
@@ -620,6 +1037,22 @@ const CitySearchResults = () => {
         const filteredUsers = allUsers.filter(user => {
           if (!user) return false;
           
+          // Exclude entities in vacation mode or marked unavailable (organizations/pharmacies)
+          try {
+            const vac = user.vacation_mode;
+            const disp = user.disponible;
+            const pdDisp = user.profile_data?.disponible;
+            const isVacation = (typeof vac === 'boolean' && vac === true)
+              || (typeof vac === 'number' && vac === 1)
+              || (typeof vac === 'string' && ['1','true','oui','on'].includes(vac.toLowerCase()));
+            const isUnavailableTop = (typeof disp === 'boolean' && disp === false)
+              || (typeof disp === 'number' && disp === 0)
+              || (typeof disp === 'string' && ['0','false','non','off'].includes(disp.toLowerCase()));
+            const isUnavailablePD = (typeof pdDisp === 'boolean' && pdDisp === false)
+              || (typeof pdDisp === 'number' && pdDisp === 0)
+              || (typeof pdDisp === 'string' && ['0','false','non','off'].includes(pdDisp.toLowerCase()));
+            if (isVacation || isUnavailableTop || isUnavailablePD) return false;
+          } catch (_) {}
 
           const roleId = user.role_id;
           // Allow all individual professionals and all organization types (incl. centre_radiologie)
@@ -774,12 +1207,12 @@ const CitySearchResults = () => {
       if (selectedTimeSlots.includes('Garde')) {
         filtered = filtered.filter((u) => {
           const t = String(u.type || u.role_name || '').toLowerCase();
-          if (t === 'pharmacie' || t === 'parapharmacie') {
+          if (t === 'pharmacie') {
             const val = u.guard;
             if (typeof val === 'boolean') return val;
             if (typeof val === 'number') return val === 1;
             if (typeof val === 'string') return ['1', 'true', 'oui', 'on'].includes(val.toLowerCase());
-            return false; // explicit false/absent for relevant types
+            return false; // explicit false/absent for pharmacies means not on guard
           }
           return true; // non-pharmacy types remain unaffected
         });
@@ -835,6 +1268,50 @@ const CitySearchResults = () => {
   );
   const totalPages = Math.ceil(sortedDoctors.length / resultsPerPage);
   
+  // Map marker -> list card: focus and highlight
+  const focusProfile = useCallback((targetId) => {
+    try {
+      const all = getAllResults();
+      const idx = all.findIndex((u) => String(u.id) === String(targetId));
+      if (idx === -1) return;
+      const targetPage = Math.floor(idx / resultsPerPage) + 1;
+      setHighlightId(targetId);
+      if (targetPage !== currentPage) {
+        setCurrentPage(targetPage);
+      } else {
+        requestAnimationFrame(() => {
+          const el = document.getElementById(`result-card-${targetId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            try { el.focus({ preventScroll: true }); } catch (_) {}
+          }
+        });
+      }
+    } catch (_) {}
+  }, [getAllResults, resultsPerPage, currentPage]);
+
+  // Expose focusProfile to map marker click handlers
+  useEffect(() => {
+    focusProfileRef.current = focusProfile;
+  }, [focusProfile]);
+
+  // When highlight is set or page changes, scroll to the card and clear highlight after a short delay
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => {
+      const el = document.getElementById(`result-card-${highlightId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        try { el.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }, 60);
+    const clear = setTimeout(() => setHighlightId(null), 2200);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(clear);
+    };
+  }, [highlightId, currentPage]);
+  
 
   // Format user data for display
   const formatUserForDisplay = (user) => {
@@ -842,10 +1319,10 @@ const CitySearchResults = () => {
     const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
     const orgName = user.nom_clinique || user.nom_pharmacie || user.org_name || user.name;
     let displayName = orgName || fullName || 'Professionnel de santé';
-    
+
     let category = 'Professionnel';
     let title = '';
-    
+
     const roleStr = (roleName || '').toLowerCase();
     // Explicitly enforce clinic name display for clinic entities
     if (roleStr === 'clinique' || (user.type || '').toLowerCase() === 'clinique' || (user.role_name || '').toLowerCase() === 'clinique') {
@@ -862,22 +1339,18 @@ const CitySearchResults = () => {
       category = 'Orthophoniste';
     } else if (roleStr === 'psychologue') {
       category = 'Psychologue';
-    } else if (roleStr === 'clinique') {
-      category = 'Clinique';
     } else if (roleStr === 'pharmacie') {
       category = 'Pharmacie';
     } else if (roleStr === 'parapharmacie') {
       category = 'Parapharmacie';
     } else if (roleStr === 'labo_analyse') {
-      category = 'Laboratoire d\'analyses';
+      category = "Laboratoire d'analyses";
     } else if (roleStr === 'centre_radiologie') {
       category = 'Centre de radiologie';
     }
-    
+
     // Handle specialty from profile data or user data
     let displaySpecialty = user.specialite || user.specialty || category;
-    
-    // Check profile_data for specialty information
     if (user.profile_data && user.profile_data.specialty) {
       if (Array.isArray(user.profile_data.specialty)) {
         displaySpecialty = user.profile_data.specialty[0] || category;
@@ -887,70 +1360,82 @@ const CitySearchResults = () => {
     } else if (Array.isArray(displaySpecialty)) {
       displaySpecialty = displaySpecialty[0] || category;
     }
-    
-    // Clean up any remaining array formatting
     if (typeof displaySpecialty === 'string') {
       displaySpecialty = displaySpecialty.replace(/^\["?|"?\]$/g, '').replace(/"/g, '');
     }
-    
+
     return {
       ...user,
-      displayName: displayName,
-      title: title,
+      displayName,
+      title,
       category,
       specialty: displaySpecialty,
       location: user.ville || user.profile_data?.ville || user.city || user.adresse || user.address || city,
       phone: user.telephone || user.phone || user.profile_data?.telephone || '',
-      rating: 4.5 + Math.random() * 0.5, // Mock rating
     };
   };
 
-  const handleSearch = () => {
+// ...
+
+  // Build next URL with filters and optional city clear
+  const navigateWithFilters = ({
+    forcedCity,
+    q = searchQuery,
+    specialties = selectedSpecialties,
+    times = selectedTimeSlots,
+    availability = selectedAvailability,
+    clearCity = false,
+  } = {}) => {
     const params = new URLSearchParams();
-    if (searchQuery) params.set('q', searchQuery);
-    if (selectedSpecialties.length > 0) {
-      params.set('specialty', selectedSpecialties.join(','));
-    }
-    if (selectedTimeSlots.length > 0) {
-      params.set('time', selectedTimeSlots.join(','));
-    }
-    if (selectedAvailability.length > 0) {
-      params.set('availability', selectedAvailability.join(','));
-    }
+    if (q) params.set('q', q);
+    if (specialties.length > 0) params.set('specialty', specialties.join(','));
+    if (times.length > 0) params.set('time', times.join(','));
+    if (availability.length > 0) params.set('availability', availability.join(','));
     if (latitude && longitude) {
       params.set('lat', latitude);
       params.set('lng', longitude);
       if (radius) params.set('radius', radius);
     }
-    const nextCity = (cityInput && cityInput.trim()) ? cityInput.trim() : (city && city !== 'undefined' ? city : '');
+    // City resolution: allow explicit clearing via clearCity or forcedCity === 'Toutes les villes'
+    let nextCity = '';
+    const forced = (typeof forcedCity === 'string') ? forcedCity.trim() : '';
+    const wantClear = clearCity || (forced && forced.toLowerCase() === 'toutes les villes');
+    if (!wantClear) {
+      const candidate = forced || (cityInput || '').trim();
+      if (candidate && candidate.toLowerCase() !== 'toutes les villes') {
+        nextCity = candidate;
+      } else if (city && city !== 'undefined' && String(city).toLowerCase() !== 'toutes les villes') {
+        nextCity = city;
+      }
+    }
     const qs = params.toString();
     const searchUrl = nextCity
       ? `/recherche/${encodeURIComponent(nextCity)}${qs ? `?${qs}` : ''}`
       : `/recherche${qs ? `?${qs}` : ''}`;
     navigate(searchUrl, { replace: true });
   };
-  
+
+  const handleSearch = (forcedCity) => navigateWithFilters({ forcedCity });
+
   // Apply filters and update URL
   const applyFilters = () => {
     setIsFiltering(true);
     setAnimationKey(prev => prev + 1);
     setShowFilterDropdown(false);
-    handleSearch();
+    navigateWithFilters({});
     // Reset filtering state after animation completes
     setTimeout(() => setIsFiltering(false), 600);
   };
-  
-  // Clear all filters
+
+  // Clear all filters including city
   const clearFilters = () => {
     setSelectedSpecialties([]);
     setSelectedTimeSlots([]);
     setSelectedAvailability([]);
+    setSearchQuery('');
+    setCityInput('Toutes les villes');
     setShowFilterDropdown(false);
-    const basePath = city && city !== 'undefined' ? `/recherche/${encodeURIComponent(city)}` : '/recherche';
-    const params = new URLSearchParams();
-    if (searchQuery) params.set('q', searchQuery);
-    const qs = params.toString();
-    navigate(`${basePath}${qs ? `?${qs}` : ''}`, { replace: true });
+    navigateWithFilters({ q: '', specialties: [], times: [], availability: [], clearCity: true });
   };
 
   // (Removed) Single specialty change handler in favor of multi-select chips
@@ -970,7 +1455,7 @@ const CitySearchResults = () => {
     { label: 'Centre de radiologie', value: 'Centre de radiologie' },
   ];
 
-  
+   const overlayEntering = mobilePanelEntering || desktopPanelEntering;
 
 return (
   <>
@@ -1024,26 +1509,25 @@ return (
             {/* Navigation items removed as requested */}
           </nav>
           
-          {/* Desktop Auth Buttons / Patient Dashboard */}
+          {/* Desktop Auth Buttons / User Space */}
           <div className="hidden md:flex items-center space-x-3">
-            {isPatient ? (
-              <div className="flex items-center gap-4">
+            {effectiveUser ? (
+              <>
                 <button 
-                  onClick={() => navigate('/patient')}
+                  onClick={() => navigate(effectiveIsPatient ? '/patient' : '/doc')}
                   className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
                 >
-                  <FaTachometerAlt className="h-4 w-4" />
-                  <span className="text-sm font-medium">Dashboard</span>
+                  <FaUser className="h-4 w-4" />
+                  <span className="text-sm font-medium">Mon espace</span>
                 </button>
-                <div className="flex items-center gap-2 text-gray-700">
-                  <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-medium text-sm">
-                    {user?.prenom?.charAt(0)?.toUpperCase()}{user?.nom?.charAt(0)?.toUpperCase()}
-                  </div>
-                  <span className="text-sm font-medium">
-                    {user?.prenom} {user?.nom}
-                  </span>
-                </div>
-              </div>
+                <button 
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
+                >
+                  <FaSignOutAlt className="h-4 w-4" />
+                  <span className="text-sm font-medium">Déconnexion</span>
+                </button>
+              </>
             ) : (
               <>
                 <button 
@@ -1113,42 +1597,71 @@ return (
     </div>
 
     {/* Doctolib-like Search & Filter Section */}
-    <div className="bg-blue-700 pt-6 pb-8 mt-16">
+    <div className="bg-gradient-to-r from-blue-700 to-blue-600 pt-6 pb-8 mt-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white rounded-xl shadow-md" style={{ overflow: 'visible' }}>
           <div className="flex flex-col md:flex-row" style={{ overflow: 'visible' }}>
             <div className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r">
               <FaSearch className="text-gray-400 h-5 w-5 ml-1" />
-              <input type="text" placeholder="Médecin généraliste" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full outline-none text-sm py-2" />
+              <input
+                type="text"
+                placeholder="Rechercher..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { navigateWithFilters({}); } }}
+                className="w-full outline-none text-sm py-2"
+              />
             </div>
-            <div ref={cityDropdownRef} className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r relative city-dropdown" style={{ overflow: 'visible' }}>
+            <div
+              ref={cityDropdownRef}
+              className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r relative city-dropdown"
+              style={{ overflow: 'visible' }}
+              onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
+            >
               <FaMapMarkerAlt className="text-gray-400 h-5 w-5 ml-1" />
               <input
                 type="text"
                 placeholder="Casablanca"
                 value={cityInput}
-                onChange={(e) => { setCityInput(e.target.value); setShowCityDropdown(true); }}
-                onFocus={() => setShowCityDropdown(true)}
+                onChange={(e) => { setCityInput(e.target.value); setCityQuery(e.target.value); setShowCityDropdown(true); }}
+                onFocus={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearch(cityInput); } }}
                 className="w-full outline-none text-sm py-2"
               />
+              <button
+                type="button"
+                className="ml-2 text-gray-500 hover:text-gray-700"
+                aria-label="Ouvrir la liste des villes"
+                onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
+              >
+                <FaChevronDown className="h-4 w-4" />
+              </button>
               {showCityDropdown && (
                 <div className="absolute z-50 top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1" style={{ maxHeight: '220px', overflowY: 'hidden', minWidth: '200px' }}>
                   <div
                     className="p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 text-gray-900 font-medium flex items-center"
                     onClick={() => {
-                      setCityInput("Toutes les villes");
+                      const value = "Toutes les villes";
+                      setCityInput(value);
+                      setCityQuery('');
                       setShowCityDropdown(false);
+                      handleSearch(value);
                     }}
                   >
                     Toutes les villes
                   </div>
                   <div className="overflow-y-auto" style={{ maxHeight: '144px', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }} onWheel={(e) => e.stopPropagation()}>
                     {filteredCities.length > 0 ? (
-                      filteredCities.slice(0, 5).map((c) => (
+                      filteredCities.map((c) => (
                         <button
                           key={c}
                           type="button"
-                          onClick={() => { setCityInput(c); setShowCityDropdown(false); }}
+                          onClick={() => {
+                            setCityInput(c);
+                            setCityQuery('');
+                            setShowCityDropdown(false);
+                            handleSearch(c);
+                          }}
                           className="w-full text-left p-3 hover:bg-gray-50 active:bg-gray-100 border-b border-gray-100 last:border-b-0 text-gray-900 flex items-center"
                         >
                           {c}
@@ -1175,7 +1688,7 @@ return (
                 }
               }}
               aria-expanded={showFilterDropdown}
-              aria-controls="filter-panel-desktop filter-panel-mobile"
+              aria-controls="filter-panel-overlay"
               aria-haspopup="dialog"
               className={`bg-white/10 text-white hover:bg-white/20 px-3 py-2 rounded-md flex items-center gap-2 transition-all duration-200 ease-out transform hover:scale-105 active:scale-95 ${
                 showFilterDropdown ? 'bg-white/20 shadow-lg' : ''
@@ -1186,7 +1699,7 @@ return (
               }`} /> 
               <span className="transition-all duration-200">Filtres</span>
               {(selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length) > 0 && (
-                <span className="bg-white text-blue-700 text-xs px-1.5 py-0.5 rounded-full ml-1 animate-pulse">
+                <span className="bg-white text-gray-700 border border-gray-200 text-xs px-1.5 py-0.5 rounded-full ml-1 animate-pulse">
                   {selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length}
                 </span>
               )}
@@ -1207,29 +1720,113 @@ return (
           <span className="font-semibold">{totalResults}</span> résultat{totalResults !== 1 ? 's' : ''}{city && city !== 'undefined' && (<span> à <span className="font-semibold">{city}</span></span>)}
         </div>
 
+        {/* Active filters chips */}
+        {(searchQuery || selectedSpecialties.length > 0 || selectedTimeSlots.length > 0 || selectedAvailability.length > 0 || (city && String(city).toLowerCase() !== 'toutes les villes')) && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {city && String(city).toLowerCase() !== 'toutes les villes' && (
+              <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                <span className="mr-1">{city}</span>
+                <button
+                  onClick={() => { setCityInput(''); navigateWithFilters({ clearCity: true }); }}
+                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                  aria-label="Retirer la ville"
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {searchQuery && (
+              <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                <span className="mr-1">Recherche: {searchQuery}</span>
+                <button
+                  onClick={() => { setSearchQuery(''); navigateWithFilters({ q: '' }); }}
+                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                  aria-label="Effacer la recherche"
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {selectedSpecialties.map((s) => (
+              <span key={s} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                <span className="mr-1">{s}</span>
+                <button
+                  onClick={() => {
+                    const next = selectedSpecialties.filter(x => x !== s);
+                    setSelectedSpecialties(next);
+                    navigateWithFilters({ specialties: next });
+                  }}
+                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                  aria-label={`Retirer ${s}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {selectedTimeSlots.map((t) => (
+              <span key={t} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                <span className="mr-1">{t}</span>
+                <button
+                  onClick={() => {
+                    const next = selectedTimeSlots.filter(x => x !== t);
+                    setSelectedTimeSlots(next);
+                    navigateWithFilters({ times: next });
+                  }}
+                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                  aria-label={`Retirer ${t}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {selectedAvailability.map((a) => (
+              <span key={a} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                <span className="mr-1">{a}</span>
+                <button
+                  onClick={() => {
+                    const next = selectedAvailability.filter(x => x !== a);
+                    setSelectedAvailability(next);
+                    navigateWithFilters({ availability: next });
+                  }}
+                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                  aria-label={`Retirer ${a}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              onClick={clearFilters}
+              className="text-white/90 underline text-xs ml-1 hover:text-white"
+            >
+              Effacer tout
+            </button>
+          </div>
+        )}
+
       </div>
     </div>
 
 
-    {/* Mobile Off-canvas Filter Panel */}
+    {/* Off-canvas Filter Panel (overlay, does not shift layout) */}
     {showFilterDropdown && (
-      <div className="lg:hidden fixed inset-0 z-50">
+      <div className="fixed inset-0 z-50">
         <div
-          className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-all duration-300 ease-out ${mobilePanelEntering ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-all duration-300 ease-out ${overlayEntering ? 'opacity-100' : 'opacity-0'}`}
           aria-hidden="true"
         ></div>
         <aside
-          id="filter-panel-mobile"
+          id="filter-panel-overlay"
           ref={filterPanelMobileRef}
           role="dialog"
           aria-modal="true"
-          aria-labelledby="filter-panel-mobile-title"
-          className={`absolute inset-y-0 left-0 w-5/6 max-w-sm bg-white shadow-2xl p-4 overflow-y-auto transform transition-all duration-300 ease-out ${mobilePanelEntering ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0'}`}
+          aria-labelledby="filter-panel-overlay-title"
+          className={`absolute inset-y-0 left-0 w-5/6 md:w-[420px] max-w-md bg-white shadow-2xl p-4 overflow-y-auto transform transition-all duration-300 ease-out ${overlayEntering ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0'}`}
           onKeyDown={handleMobileKeyDown}
         >
           <div className="flex items-center justify-between mb-4">
             <h3
-              id="filter-panel-mobile-title"
+              id="filter-panel-overlay-title"
               ref={mobilePanelTitleRef}
               tabIndex={-1}
               className="font-semibold text-gray-900"
@@ -1295,76 +1892,9 @@ return (
 
     {/* Main Content */}
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {showFilterDropdown && (
-          <div className="hidden lg:block lg:col-span-3">
-            <aside
-              id="filter-panel-desktop"
-              ref={filterPanelDesktopRef}
-              role="region"
-              aria-labelledby="filter-panel-desktop-title"
-              className={`bg-white border border-gray-200 rounded-lg shadow-xl p-4 max-h-[75vh] overflow-y-auto sticky top-24 transform transition-all duration-300 ease-out ${desktopPanelEntering ? 'translate-x-0 opacity-100 scale-100' : '-translate-x-4 opacity-0 scale-95'}`}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 id="filter-panel-desktop-title" className="font-semibold text-gray-900">Filtres</h3>
-                <button onClick={clearFilters} className="text-xs text-gray-500 hover:text-gray-700">Effacer tout</button>
-              </div>
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-gray-700 mb-2">Spécialité</h4>
-                <div className="space-y-1 max-h-32 overflow-y-auto">
-                  {['Médecin','Kinésithérapeute','Orthophoniste','Psychologue','Clinique','Pharmacie','Parapharmacie',"Laboratoire d'analyses",'Centre de radiologie'].map((specialty) => (
-                    <label
-                      key={specialty}
-                      className="relative flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedSpecialties.includes(specialty)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedSpecialties([...selectedSpecialties, specialty]);
-                          } else {
-                            setSelectedSpecialties(selectedSpecialties.filter(s => s !== specialty));
-                          }
-                        }}
-                        className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1"
-                      />
-                      <span className="text-gray-700">{specialty}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-gray-700 mb-2">Horaires</h4>
-                <div className="space-y-1">
-                  {['Matin (8h-12h)','Après-midi (12h-18h)','Soir (18h-20h)','Weekend disponible','Garde'].map((timeSlot) => (
-                    <label key={timeSlot} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
-                      <input type="checkbox" checked={selectedTimeSlots.includes(timeSlot)} onChange={(e) => { if (e.target.checked) { setSelectedTimeSlots([...selectedTimeSlots, timeSlot]); } else { setSelectedTimeSlots(selectedTimeSlots.filter(t => t !== timeSlot)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
-                      <span className="text-gray-700">{timeSlot}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-gray-700 mb-2">Disponibilité</h4>
-                <div className="space-y-1">
-                  {['Disponible aujourd\'hui','Disponible cette semaine','Disponible ce mois'].map((availability) => (
-                    <label key={availability} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
-                      <input type="checkbox" checked={selectedAvailability.includes(availability)} onChange={(e) => { if (e.target.checked) { setSelectedAvailability([...selectedAvailability, availability]); } else { setSelectedAvailability(selectedAvailability.filter(a => a !== availability)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
-                      <span className="text-gray-700">{availability}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2 pt-3 border-t">
-                <button onClick={() => setShowFilterDropdown(false)} className="flex-1 px-3 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-50 transition-all duration-200 hover:scale-105 active:scale-95">Annuler</button>
-                <button onClick={applyFilters} className="flex-1 px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-all duration-200 hover:scale-105 active:scale-95 hover:shadow-md">Appliquer</button>
-              </div>
-            </aside>
-          </div>
-        )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Results list (left) */}
-        <div className={`${showFilterDropdown ? 'lg:col-span-5' : 'lg:col-span-8'}`}>
+        <div className={`order-2 lg:order-1 lg:col-span-8`}>
 
         {loading ? (
           <div className="space-y-4">
@@ -1417,13 +1947,15 @@ return (
               })();
               return (
                 <div
+                  id={`result-card-${user.id}`}
                   key={`${animationKey}-${user.id}`}
-                  className={`bg-white border border-blue-200 rounded-2xl p-5 hover:shadow-md transition-all ${isFiltering ? 'opacity-70' : 'opacity-100'} cursor-pointer`}
+                  className={`bg-white ${highlightId === user.id ? 'border-2 border-blue-500 bg-blue-50' : 'border border-blue-200'} rounded-2xl p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${isFiltering ? 'opacity-70' : 'opacity-100'} cursor-pointer outline-none`}
+                  style={{ animation: 'fadeInUp 280ms ease-out', animationFillMode: 'both', animationDelay: `${Math.min(index, 10) * 30}ms` }}
                   onClick={() => {
                     const baseName = getNameForSlug(user);
                     const nameSlug = createSlug(baseName);
                     localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                    navigate(`/recherche/profil/${nameSlug}`);
+                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
                   }}
                   role="link"
                   tabIndex={0}
@@ -1433,7 +1965,7 @@ return (
                       const baseName = getNameForSlug(user);
                       const nameSlug = createSlug(baseName);
                       localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                      navigate(`/recherche/profil/${nameSlug}`);
+                      navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
                     }
                   }}
                 >
@@ -1452,7 +1984,7 @@ return (
                               const baseName = getNameForSlug(user);
                               const nameSlug = createSlug(baseName);
                               localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                              navigate(`/recherche/profil/${nameSlug}`);
+                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
                             }}
                           >
                             {formattedUser.title ? `${formattedUser.title} ${formattedUser.displayName}` : formattedUser.displayName}
@@ -1484,7 +2016,7 @@ return (
                               const baseName = getNameForSlug(user);
                               const nameSlug = createSlug(baseName);
                               localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                              navigate(`/recherche/profil/${nameSlug}`);
+                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
                             }}
                             aria-label={`Voir le profil de ${formattedUser.displayName}`}
                           >
@@ -1522,8 +2054,10 @@ return (
                           });
                           const working = getWorkingDaysFromUser(user);
                           return days.map(({ d, weekday, header, sub }, colIdx) => {
-                            const active = working.includes(weekday);
-                            const times = actionsAllowed && active ? (() => {
+                            const isPharmacyOrPara = rawRole === 'pharmacie' || rawRole === 'parapharmacie';
+                            const isClinic = rawRole === 'clinique';
+                            const active = (isPharmacyOrPara || isClinic) ? true : working.includes(weekday);
+                            const times = active ? (() => {
                               try {
                                 const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
                                 const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
@@ -1548,21 +2082,34 @@ return (
                                 <div className="mt-2 space-y-2">
                                   {times.length > 0 ? (
                                     times.map((t, idx) => (
-                                      <button
-                                        key={idx}
-                                        className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm hover:bg-blue-100"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          const baseName = getNameForSlug(user);
-                                          const nameSlug = createSlug(baseName);
-                                          localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                                          navigate(`/rendez-vous/${nameSlug}?time=${encodeURIComponent(t)}`);
-                                        }}
-                                        aria-label={`Prendre rendez-vous le ${header} à ${t}`}
-                                        title={`Prendre rendez-vous le ${header} à ${t}`}
-                                      >
-                                        {t}
-                                      </button>
+                                      actionsAllowed ? (
+                                        <button
+                                          key={idx}
+                                          className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm hover:bg-blue-100"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const baseName = getNameForSlug(user);
+                                            const nameSlug = createSlug(baseName);
+                                            localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
+                                            navigate(`/rendez-vous/${nameSlug}?time=${encodeURIComponent(t)}`);
+                                          }}
+                                          aria-label={`Prendre rendez-vous le ${header} à ${t}`}
+                                          title={`Prendre rendez-vous le ${header} à ${t}`}
+                                        >
+                                          {t}
+                                        </button>
+                                      ) : (
+                                        <div
+                                          key={idx}
+                                          className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm cursor-default select-none"
+                                          aria-disabled="true"
+                                          aria-label={`Créneau le ${header} à ${t} (réservation indisponible)`}
+                                          title="Réservation indisponible"
+                                          onClick={(e) => { e.stopPropagation(); }}
+                                        >
+                                          {t}
+                                        </div>
+                                      )
                                     ))
                                   ) : (
                                     <div className="h-10 flex items-center justify-center text-gray-400">—</div>
@@ -1675,26 +2222,38 @@ return (
           </div>
         )}
         </div>
-        {/* Map consent / info (right) */}
-        <div className="lg:col-span-4">
-          <div className="sticky top-24">
-            <div className="bg-white border border-gray-200 rounded-lg p-5 text-sm text-gray-700">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="h-10 w-10 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <FaMapMarkerAlt className="h-5 w-5" />
+        {/* Right: Carte OpenStreetMap (CDN) avec tous les résultats filtrés */}
+        <div className="order-1 lg:order-2 lg:col-span-4 self-start" style={{ position: 'sticky', top: '6.5rem', zIndex: 20 }}>
+          <div className="bg-white border border-gray-200 rounded-lg p-3 shadow-lg" style={{ position: 'sticky', top: '6.5rem' }}>
+            <div className="relative">
+              <div
+                ref={mapContainerRef}
+                aria-label="Carte des résultats"
+                style={{ width: '100%', height: 'min(520px, calc(100vh - 12rem))', borderRadius: '0.5rem' }}
+              />
+              {(mapLoading || geoDone < geoTotal) && (
+                <div className="absolute top-2 left-2 z-[400] bg-white/90 backdrop-blur rounded px-2 py-1 text-xs shadow border border-gray-200 flex items-center gap-2" role="status" aria-live="polite">
+                  <svg className="animate-spin h-4 w-4 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                  </svg>
+                  <span>{geoDone}/{geoTotal} chargés…</span>
                 </div>
-                <div className="font-medium text-gray-800">
-                  J’autorise le traitement d’informations (dont mon adresse IP) et leur transfert hors UE par Google Maps (USA) afin d’afficher la carte.
-                </div>
-              </div>
-              <p className="text-gray-600 text-sm">
-                En activant la carte, des données pourront être transmises à des pays n’assurant pas un niveau de protection adéquat au sens du RGPD.
-                <span className="text-blue-600 ml-1 cursor-pointer">En savoir plus</span>
-              </p>
+              )}
             </div>
           </div>
         </div>
       </div>
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); } }}
+          className="fixed bottom-6 right-6 z-50 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-white/60 p-3"
+          aria-label="Revenir en haut de la page"
+        >
+          <FaChevronUp className="h-5 w-5" />
+        </button>
+      )}
     </div>
   </div>
   </>

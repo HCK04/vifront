@@ -260,11 +260,17 @@ const AcceuilPatient = () => {
 
         if (mounted) {
           setNotifications(
-            notifRes.status === "fulfilled" ? notifRes.value.data || [] : []
+            notifRes.status === "fulfilled"
+              ? Array.isArray(notifRes.value.data)
+                ? notifRes.value.data
+                : Array.isArray(notifRes.value.data?.data)
+                ? notifRes.value.data.data
+                : []
+              : []
           );
-          setAppointments(
-            appointmentsRes.status === "fulfilled" ? appointmentsRes.value.data || [] : []
-          );
+          const apptRaw = appointmentsRes.status === "fulfilled" ? appointmentsRes.value.data : null;
+          const apptArray = Array.isArray(apptRaw?.data) ? apptRaw.data : Array.isArray(apptRaw) ? apptRaw : [];
+          setAppointments(apptArray);
 
           // Show welcome popup for patients
           const isFirstLogin = !localStorage.getItem('hasSeenWelcome');
@@ -328,11 +334,13 @@ const AcceuilPatient = () => {
             const response = await api.get("/appointments", {
               signal: abortSignal,
             });
-            setAppointments(response.data || []);
+            const data = response?.data;
+            const arr = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+            setAppointments(arr);
           } catch (error) {
             if (error.name === "AbortError") return;
             console.error("Error loading appointments:", error);
-            setAppointments([]);
+            // Do not clear existing appointments on transient errors
           }
           break;
 
@@ -786,9 +794,15 @@ const AcceuilPatient = () => {
     } catch (error) {
       console.error('Update appointment error:', error);
       
-      // Revert local state on error
-      const response = await api.get("/appointments");
-      setAppointments(response.data || []);
+      // Revert local state on error by refetching (but keep current if fetch fails)
+      try {
+        const response = await api.get("/appointments");
+        const data = response?.data;
+        const arr = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
+        setAppointments(arr);
+      } catch (e) {
+        console.error('Failed to refetch appointments after update error:', e);
+      }
       
       const message = error.response?.data?.message || "Erreur lors de la modification";
       toast.error(message);

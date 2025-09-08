@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { FaArrowLeft, FaUserMd, FaMapMarkerAlt, FaClock, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import api from '../api';
 
 const RendezVous = () => {
@@ -313,7 +315,14 @@ const RendezVous = () => {
     e.preventDefault();
     
     if (!selectedDate || !selectedTime) {
-      alert('Veuillez sélectionner une date et une heure');
+      toast.warn('Veuillez sélectionner une date et une heure', {
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+      });
       return;
     }
 
@@ -344,16 +353,41 @@ const RendezVous = () => {
       });
 
       if (response.status === 201 || response.status === 200) {
-        // Redirect to patient dashboard
-        alert('Rendez-vous pris avec succès!');
-        navigate('/patient');
+        // Show success toast
+        toast.success('Rendez-vous confirmé avec succès!', {
+          position: "top-right",
+          autoClose: 4000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+        });
+        
+        // Redirect to patient dashboard after a short delay
+        setTimeout(() => {
+          navigate('/patient');
+        }, 1500);
       }
     } catch (error) {
       console.error('Error booking appointment:', error);
       if (error.response?.data?.message) {
-        alert(error.response.data.message);
+        toast.error(`${error.response.data.message}`, {
+          position: "top-right",
+          autoClose: 5000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+        });
       } else {
-        alert('Erreur lors de la prise de rendez-vous');
+        toast.error('Erreur lors de la prise de rendez-vous', {
+          position: "top-right",
+          autoClose: 5000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+        });
       }
     }
   };
@@ -791,6 +825,20 @@ const RendezVous = () => {
           </div>
         </div>
       </div>
+      
+      {/* Toast Container */}
+      <ToastContainer
+        position="top-right"
+        autoClose={4000}
+        hideProgressBar={false}
+        newestOnTop={false}
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme="light"
+      />
     </div>
   );
 };
