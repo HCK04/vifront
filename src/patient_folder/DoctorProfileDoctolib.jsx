@@ -9,7 +9,6 @@ import {
   FaStar,
   FaGraduationCap,
   FaBriefcase,
-  FaEuroSign,
   FaClock,
   FaCalendarAlt,
   FaBus,
@@ -19,11 +18,12 @@ import {
   FaChevronLeft,
   FaChevronRight
 } from 'react-icons/fa';
+import { MdPayments } from 'react-icons/md';
 import api from '../api';
 import AppointmentBooking from './AppointmentBooking';
 import { Slide } from 'react-slideshow-image';
-import 'react-slideshow-image/dist/styles.css';
 import { createSlug } from '../utils/slugUtils';
+import 'react-slideshow-image/dist/styles.css';
 import placeholderNoImg from '../styles/placeholdernoimg.jpg';
 
 // Helper to resolve image URLs to backend origin
@@ -35,11 +35,43 @@ const resolveImageUrl = (path) => {
   const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
   let p = path.startsWith('/') ? path : `/${path}`;
   if (!p.startsWith('/storage/')) {
-    if (/^\/(imgs|profiles|clinic|parapharmacie|pharmacie|labo|radiologie)\//i.test(p)) {
+    const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
+    if (needsStoragePrefix) {
       p = `/storage${p}`;
     }
   }
   return `${origin}${p}`;
+};
+
+// Choose the best available profile picture (single path or first from arrays)
+const pickProfileImage = (data) => {
+  if (!data) return '';
+  const firstFromArrayish = (val) => {
+    if (!val) return '';
+    if (Array.isArray(val)) return val.find(Boolean) || '';
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return '';
+      try {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed.find(Boolean) || '';
+      } catch (_) {}
+      return s;
+    }
+    return '';
+  };
+  const candidates = [
+    data.profile_image,
+    data.etablissement_image,
+    data.clinic_image,
+    data.logo,
+    data.avatar,
+    data.photo,
+    firstFromArrayish(data.imgs),
+    firstFromArrayish(data.gallery),
+  ].map((x) => (typeof x === 'string' ? x.trim() : x)).filter(Boolean);
+  if (candidates.length === 0) return '';
+  return resolveImageUrl(candidates[0]);
 };
 
 const DoctorProfile = () => {
@@ -276,8 +308,24 @@ const DoctorProfile = () => {
     return s;
   };
 
-  // Address helpers for map embed and actions
-  const fullAddress = [profile?.adresse, profile?.ville || doctor?.ville].filter(Boolean).join(', ');
+  // Address helpers for map embed and actions (robust address + city)
+  const street = [
+    profile?.adresse,
+    profile?.clinic_adresse,
+    profile?.org_adresse,
+    profile?.address,
+    doctor?.adresse,
+    doctor?.address,
+  ].find(v => v && String(v).trim());
+  const cityName = [
+    profile?.ville,
+    profile?.clinic_ville,
+    profile?.org_ville,
+    profile?.city,
+    doctor?.ville,
+    doctor?.city,
+  ].find(v => v && String(v).trim());
+  const fullAddress = [street, cityName].filter(Boolean).join(', ');
   const mapEmbedUrl = fullAddress ? `https://www.google.com/maps?q=${encodeURIComponent(fullAddress)}&output=embed` : null;
 
   const handleCopyAddress = async () => {
@@ -428,16 +476,23 @@ const DoctorProfile = () => {
         <div className="max-w-6xl mx-auto px-4 py-8">
           <div className="flex items-start gap-6">
             {/* Profile Image */}
-            <div className="w-32 h-32 bg-gradient-to-br from-blue-100 to-blue-200 rounded-full flex items-center justify-center flex-shrink-0 border-2 border-blue-200">
-              {profile?.profile_image ? (
-                <img
-                  src={resolveImageUrl(profile.profile_image)}
-                  alt={doctor.name}
-                  className="w-full h-full object-cover rounded-full"
-                />
-              ) : (
-                <FaUser className="w-16 h-16 text-blue-600" />
-              )}
+            <div className="w-32 h-32 bg-gradient-to-br from-blue-100 to-blue-200 rounded-full flex items-center justify-center flex-shrink-0 border-2 border-blue-200 overflow-hidden shadow-md ring-1 ring-blue-100">
+              {(() => {
+                const imgSrc = pickProfileImage(profile) || placeholderNoImg;
+                const altName = profile?.nom_clinique || profile?.nom_pharmacie || profile?.org_name || profile?.name || 'Profil';
+                return (
+                  <img
+                    src={imgSrc}
+                    alt={altName}
+                    className="w-full h-full object-cover"
+                    loading="eager"
+                    fetchpriority="high"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = placeholderNoImg; }}
+                  />
+                );
+              })()}
             </div>
 
             {/* Doctor Info */}
@@ -473,7 +528,7 @@ const DoctorProfile = () => {
                   <div className="flex items-center text-gray-700 mb-4">
                     <FaMapMarkerAlt className="w-4 h-4 mr-2 text-gray-500" />
                     <span className="font-medium">
-                      {profile?.adresse}, {profile?.ville || doctor.ville}
+                      {fullAddress}
                     </span>
                   </div>
                   
@@ -552,9 +607,7 @@ const DoctorProfile = () => {
                     <FaMapMarkerAlt className="w-4 h-4 mr-3 text-gray-500" />
                     <div>
                       <div className="font-medium text-gray-900">Adresse</div>
-                      <div className="text-gray-600">
-                        {profile?.adresse}, {profile?.ville || doctor.ville}
-                      </div>
+                      <div className="text-gray-600">{fullAddress}</div>
                     </div>
                   </div>
                 </div>
@@ -825,21 +878,23 @@ const DoctorProfile = () => {
 
                 if (!imgs || imgs.length === 0) {
                   return (
-                    <div className="col-span-full bg-gray-100 rounded-lg overflow-hidden shadow-sm">
-                      <img
-                        src={placeholderNoImg}
-                        alt="Placeholder"
-                        className="w-full h-40 sm:h-48 md:h-56 lg:h-64 object-contain p-2"
-                        onError={(e) => {
-                          try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
-                        }}
-                      />
+                    <div className="col-span-full w-full max-w-xl mx-auto bg-gray-100 rounded-xl overflow-hidden shadow-sm border border-gray-200">
+                      <div className="w-full h-64">
+                        <img
+                          src={placeholderNoImg}
+                          alt="Placeholder"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
+                          }}
+                        />
+                      </div>
                     </div>
                   );
                 }
 
                 return (
-                  <div className="w-full max-w-2xl mx-auto">
+                  <div className="w-full max-w-xl mx-auto">
                     <Slide
                       arrows
                       indicators
@@ -863,17 +918,21 @@ const DoctorProfile = () => {
                       {imgs.map((item, i) => {
                         const src = normalize(item);
                         return (
-                          <div key={i} className="flex items-center justify-center h-40 sm:h-48 md:h-56 lg:h-64 bg-gray-100 p-1 sm:p-1.5 select-none">
-                            <img
-                              src={src}
-                              alt={`Photo ${i + 1}`}
-                              className="object-contain w-full h-full rounded-md shadow-sm"
-                              draggable={false}
-                              onDragStart={(e) => { try { e.preventDefault(); } catch (_) {} }}
-                              onError={(e) => {
-                                try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
-                              }}
-                            />
+                          <div key={i} className="flex items-center justify-center bg-gray-100 p-1.5 select-none">
+                            <div className="w-full h-64 rounded-xl overflow-hidden shadow-md">
+                              <img
+                                src={src}
+                                alt={`Photo ${i + 1}`}
+                                className="object-cover w-full h-full"
+                                loading="lazy"
+                                decoding="async"
+                                draggable={false}
+                                onDragStart={(e) => { try { e.preventDefault(); } catch (_) {} }}
+                                onError={(e) => {
+                                  try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
+                                }}
+                              />
+                            </div>
                           </div>
                         );
                       })}
@@ -951,7 +1010,7 @@ const DoctorProfile = () => {
                 {profile?.moyens_paiement && (
                   <div>
                     <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
-                      <FaEuroSign className="w-5 h-5 mr-3 text-green-600" />
+                      <MdPayments className="w-5 h-5 mr-3 text-green-600" />
                       Moyens de paiement
                     </h3>
                     <div className="space-y-1">

@@ -29,6 +29,77 @@ import AppointmentBooking from './AppointmentBooking';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
 
+// Resolve backend storage/image URLs to absolute URLs (robust handling for org/pharmacy images)
+const resolveImageUrl = (path) => {
+  if (!path) return '';
+  let p = typeof path === 'string' ? path : String(path);
+  p = p.trim().replace(/\\/g, '/');
+  if (!p) return '';
+
+  // Already absolute URL
+  if (/^(https?:)?\/\//i.test(p)) return p.startsWith('//') ? `${window.location.protocol}${p}` : p;
+
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+
+  // Normalize leading slash
+  if (!p.startsWith('/')) p = `/${p}`;
+
+  // If it already points to storage, return absolute
+  if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
+    return `${origin}${p}`;
+  }
+
+  // Common upload dirs we serve via /storage symlink
+  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
+  if (needsStoragePrefix) {
+    return `${origin}/storage${p}`;
+  }
+
+  // Fallback: assume the path is directly under backend public
+  return `${origin}${p}`;
+};
+
+// Pick the best available profile picture path and resolve it
+const pickProfileImage = (data) => {
+  if (!data) return '';
+  const firstFromArrayish = (val) => {
+    if (!val) return '';
+    if (Array.isArray(val)) return val.find(Boolean) || '';
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return '';
+      try {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed.find(Boolean) || '';
+      } catch (_) {}
+      return s;
+    }
+    if (typeof val === 'object') {
+      const cands = [val.url, val.path, val.src, val.image, val.file, val[0]];
+      for (const c of cands) {
+        const s = firstFromArrayish(c);
+        if (s) return s;
+      }
+      try { const str = String(val); if (str && str !== '[object Object]') return str; } catch (_) {}
+      return '';
+    }
+    return '';
+  };
+  const candidates = [
+    data.profile_image,
+    data.etablissement_image,
+    data.clinic_image,
+    data.logo,
+    data.avatar,
+    data.photo,
+    firstFromArrayish(data.imgs),
+    firstFromArrayish(data.gallery),
+  ].map((x) => (typeof x === 'string' ? x.trim() : x)).filter(Boolean);
+  if (candidates.length === 0) return '';
+  return resolveImageUrl(candidates[0]);
+};
+
 const DoctorProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -292,17 +363,17 @@ const DoctorProfile = () => {
           <div className="flex items-start gap-8">
             {/* Profile Image - Exact Doctolib Size */}
             <div className="w-32 h-32 rounded-full overflow-hidden flex-shrink-0 bg-gray-100">
-              {profile?.profile_image || doctor?.profile_image || doctor?.etablissement_image ? (
-                <img
-                  src={profile?.profile_image || doctor?.profile_image || doctor?.etablissement_image}
-                  alt={doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-blue-50">
-                  <FaUser className="w-16 h-16 text-blue-400" />
-                </div>
-              )}
+              {(() => {
+                const src = pickProfileImage(doctor || profile);
+                const alt = doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name || 'Profil';
+                return src ? (
+                  <img src={src} alt={alt} className="w-full h-full object-cover" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/doc1.jpg'; }} />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-blue-50">
+                    <FaUser className="w-16 h-16 text-blue-400" />
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Doctor Info - Exact Doctolib Layout */}
@@ -487,17 +558,17 @@ const DoctorProfile = () => {
             <div className="lg:col-span-1">
               <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 sticky top-32">
                 <div className="text-center mb-6">
-                  {profile?.profile_image ? (
-                    <img
-                      src={profile.profile_image}
-                      alt={doctor.name}
-                      className="w-16 h-16 rounded-full object-cover mx-auto mb-3"
-                    />
-                  ) : (
+                  {(() => {
+                    const src = pickProfileImage(doctor || profile);
+                    const alt = doctor.name || 'Profil';
+                    return src ? (
+                      <img src={src} alt={alt} className="w-16 h-16 rounded-full object-cover mx-auto mb-3" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/doc1.jpg'; }} />
+                    ) : (
                     <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center mx-auto mb-3">
                       <FaUser className="w-8 h-8 text-blue-600" />
                     </div>
-                  )}
+                    );
+                  })()}
                   <h3 className="font-semibold text-gray-900">{doctor.nom_clinique || doctor.nom_pharmacie || doctor.nom_parapharmacie || doctor.nom_labo || doctor.nom_centre || doctor.name}</h3>
                   <p className="text-gray-600 text-sm">
                     {(() => {

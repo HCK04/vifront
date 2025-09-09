@@ -113,6 +113,116 @@ const getNameForSlug = (user) => {
   return orgName || fullName || user.name || 'profil';
 };
 
+// Resolve backend storage/image URLs to absolute URLs (robust handling for org/pharmacy images)
+const resolveImageUrl = (path) => {
+  if (!path) return '';
+  let p = typeof path === 'string' ? path : String(path);
+  p = p.trim().replace(/\\/g, '/');
+  if (!p) return '';
+
+  // Already absolute URL
+  if (/^(https?:)?\/\//i.test(p)) return p.startsWith('//') ? `${window.location.protocol}${p}` : p;
+
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+
+  // Normalize leading slash
+  if (!p.startsWith('/')) p = `/${p}`;
+
+  // If it already points to storage, return absolute
+  if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
+    return `${origin}${p}`;
+  }
+
+  // Common upload dirs we serve via /storage symlink
+  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
+  if (needsStoragePrefix) {
+    return `${origin}/storage${p}`;
+  }
+
+  // Fallback: assume the path is directly under backend public
+  return `${origin}${p}`;
+};
+
+// Pick the best available profile picture path from user or profile_data
+const pickProfileImage = (user) => {
+  const pd = user?.profile_data || {};
+
+  // Normalize various shapes (string, object with url/path/src/image/file, array) into a string path
+  const asStringPath = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string') return val.trim();
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        const s = asStringPath(item);
+        if (s) return s;
+      }
+      return '';
+    }
+    if (typeof val === 'object') {
+      // Common keys that might hold the URL/path
+      const candidates = [val.url, val.path, val.src, val.image, val.file, val[0]];
+      for (const c of candidates) {
+        const s = asStringPath(c);
+        if (s) return s;
+      }
+      // JSON-stringifiable objects sometimes hide an array-ish string
+      try {
+        const str = String(val);
+        if (str && str !== '[object Object]') return str;
+      } catch (_) {}
+      return '';
+    }
+    return '';
+  };
+
+  const parseArrayish = (val) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return [];
+      try {
+        const parsed = JSON.parse(s);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        // Comma-separated string fallback
+        return s.includes(',') ? s.split(',').map((x) => x.trim()).filter(Boolean) : [s];
+      }
+    }
+    return [];
+  };
+
+  const arrayCandidates = [
+    user?.imgs,
+    user?.gallery,
+    pd?.imgs,
+    pd?.gallery,
+  ].flatMap(parseArrayish);
+
+  const candidates = [
+    user?.profile_image,
+    user?.etablissement_image,
+    user?.clinic_image,
+    user?.logo,
+    user?.avatar,
+    user?.photo,
+    pd?.profile_image,
+    pd?.etablissement_image,
+    pd?.clinic_image,
+    pd?.logo,
+    pd?.avatar,
+    pd?.photo,
+    ...arrayCandidates,
+  ]
+    .map(asStringPath)
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter(Boolean);
+
+  if (candidates.length === 0) return '';
+  return resolveImageUrl(candidates[0]);
+};
+
 // Apply multi-select category filters client-side
 const applyCategoryFilters = (items, categories) => {
   const active = (categories || []).filter(Boolean);
@@ -959,6 +1069,11 @@ const CitySearchResults = () => {
             role_name: 'pharmacie',
             horaire_start: pharmacy.horaire_start,
             horaire_end: pharmacy.horaire_end,
+            // Top-level image fields for pickProfileImage()
+            etablissement_image: pharmacy.etablissement_image,
+            profile_image: pharmacy.profile_image,
+            gallery: pharmacy.gallery,
+            imgs: pharmacy.imgs,
             disponible: typeof pharmacy.disponible !== 'undefined' ? pharmacy.disponible : true,
             vacation_mode: typeof pharmacy.vacation_mode !== 'undefined' ? pharmacy.vacation_mode : false,
             profile_data: {
@@ -977,41 +1092,74 @@ const CitySearchResults = () => {
               etablissement_image: pharmacy.etablissement_image,
               profile_image: pharmacy.profile_image,
               gallery: pharmacy.gallery,
+              imgs: pharmacy.imgs,
               rating: pharmacy.rating,
               disponible: typeof pharmacy.disponible !== 'undefined' ? pharmacy.disponible : true
             }
           }));
           
-          // Transform clinics to match user structure (already have nom_clinique from database)
-          const transformedClinics = clinics.map(clinic => {
-            // Always prioritize nom_clinique for clinics, never use users.name
-            const clinicName = clinic.nom_clinique || 'Clinique sans nom';
-            
-            return {
-              ...clinic,
-              role_id: getRoleIdFromType('clinique'),
-              name: clinicName,
-              nom_clinique: clinicName, // Ensure this field is always set correctly
-              prenom: clinicName,
-              nom: '',
-              specialite: Array.isArray(clinic.services) ? clinic.services.join(', ') : (clinic.services || ''),
-              adresse: clinic.clinic_adresse || clinic.adresse,
-              ville: clinic.clinic_ville || clinic.ville,
-              type: 'clinique',
-              role_name: 'clinique',
-              profile_data: {
-                specialty: clinic.services,
-                ville: clinic.clinic_ville || clinic.ville,
+          // Transform clinics to match user structure and DROP unnamed clinics
+          const transformedClinics = clinics
+            .map(clinic => {
+              // Only keep clinics that have a valid name
+              const clinicName = clinic.nom_clinique && String(clinic.nom_clinique).trim();
+              if (!clinicName) return null;
+
+              return {
+                ...clinic,
+                role_id: getRoleIdFromType('clinique'),
+                name: clinicName,
+                nom_clinique: clinicName, // Ensure this field is always set correctly
+                prenom: clinicName,
+                nom: '',
+                specialite: Array.isArray(clinic.services) ? clinic.services.join(', ') : (clinic.services || ''),
                 adresse: clinic.clinic_adresse || clinic.adresse,
-                clinic_presentation: clinic.clinic_presentation,
-                services_description: clinic.services_description,
-                description: clinic.description,
-                presentation: clinic.presentation || clinic.clinic_presentation
-              }
-            };
+                ville: clinic.clinic_ville || clinic.ville,
+                type: 'clinique',
+                role_name: 'clinique',
+                profile_data: {
+                  specialty: clinic.services,
+                  ville: clinic.clinic_ville || clinic.ville,
+                  adresse: clinic.clinic_adresse || clinic.adresse,
+                  clinic_presentation: clinic.clinic_presentation,
+                  services_description: clinic.services_description,
+                  description: clinic.description,
+                  presentation: clinic.presentation || clinic.clinic_presentation
+                }
+              };
+            })
+            .filter(Boolean);
+
+          // Dedup strategy: if a professional entry is linked to a clinic (via nom_clinique/org_name)
+          // and that clinic exists, keep the professional entry but rename it to the clinic name,
+          // and remove the separate clinic card.
+          const clinicSlugSet = new Set(
+            transformedClinics
+              .map((c) => createSlug(String(c.nom_clinique || c.name || '')))
+              .filter(Boolean)
+          );
+
+          const mergedProfessionals = allUsers.map((u) => {
+            const orgCandidate = u.nom_clinique || u.org_name || u.profile_data?.nom_clinique || u.profile_data?.org_name || '';
+            const s = orgCandidate ? createSlug(String(orgCandidate)) : '';
+            if (s && clinicSlugSet.has(s)) {
+              return { ...u, asClinic: true, nom_clinique: orgCandidate };
+            }
+            return u;
           });
-          
-          allUsers = [...allUsers, ...transformedOrgs, ...transformedPharmacies, ...transformedClinics];
+
+          const coveredSlugs = new Set(
+            mergedProfessionals
+              .filter((u) => u.asClinic)
+              .map((u) => createSlug(String(u.nom_clinique || u.org_name || '')))
+              .filter(Boolean)
+          );
+
+          const filteredClinics = transformedClinics.filter(
+            (c) => !coveredSlugs.has(createSlug(String(c.nom_clinique || c.name || '')))
+          );
+
+          allUsers = [...mergedProfessionals, ...transformedOrgs, ...transformedPharmacies, ...filteredClinics];
 
           // Debug: composition before filtering
           try {
@@ -1311,69 +1459,69 @@ const CitySearchResults = () => {
       clearTimeout(clear);
     };
   }, [highlightId, currentPage]);
-  
 
-  // Format user data for display
-  const formatUserForDisplay = (user) => {
-    const roleName = user.role?.name || user.role || user.role_name || user.type || '';
-    const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-    const orgName = user.nom_clinique || user.nom_pharmacie || user.org_name || user.name;
-    let displayName = orgName || fullName || 'Professionnel de santé';
+// Format user data for display
+const formatUserForDisplay = (user) => {
+const roleName = user.role?.name || user.role || user.role_name || user.type || '';
+const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
+const orgName = user.nom_clinique || user.nom_pharmacie || user.org_name || user.name;
+let displayName = orgName || fullName || 'Professionnel de santé';
 
-    let category = 'Professionnel';
-    let title = '';
+let category = 'Professionnel';
+let title = '';
 
-    const roleStr = (roleName || '').toLowerCase();
-    // Explicitly enforce clinic name display for clinic entities
-    if (roleStr === 'clinique' || (user.type || '').toLowerCase() === 'clinique' || (user.role_name || '').toLowerCase() === 'clinique') {
-      displayName = user.nom_clinique || user.org_name || user.name || fullName || 'Clinique';
-      title = '';
-      category = 'Clinique';
-    }
-    if (roleStr === 'medecin' || roleStr === 'doctor') {
-      category = 'Médecin';
-      title = 'Dr.';
-    } else if (roleStr === 'kine') {
-      category = 'Kinésithérapeute';
-    } else if (roleStr === 'orthophoniste') {
-      category = 'Orthophoniste';
-    } else if (roleStr === 'psychologue') {
-      category = 'Psychologue';
-    } else if (roleStr === 'pharmacie') {
-      category = 'Pharmacie';
-    } else if (roleStr === 'parapharmacie') {
-      category = 'Parapharmacie';
-    } else if (roleStr === 'labo_analyse') {
-      category = "Laboratoire d'analyses";
-    } else if (roleStr === 'centre_radiologie') {
-      category = 'Centre de radiologie';
-    }
+const roleStr = (roleName || '').toLowerCase();
+// Explicitly enforce clinic name display for clinic entities
+if (roleStr === 'clinique' || (user.type || '').toLowerCase() === 'clinique' || (user.role_name || '').toLowerCase() === 'clinique') {
+  displayName = user.nom_clinique || user.org_name || user.name || fullName || 'Clinique';
+  title = '';
+  category = 'Clinique';
+}
+if (roleStr === 'medecin' || roleStr === 'doctor') {
+  category = 'Médecin';
+  title = 'Dr.';
+} else if (roleStr === 'kine') {
+  category = 'Kinésithérapeute';
+} else if (roleStr === 'orthophoniste') {
+  category = 'Orthophoniste';
+} else if (roleStr === 'psychologue') {
+  category = 'Psychologue';
+} else if (roleStr === 'pharmacie') {
+  category = 'Pharmacie';
+} else if (roleStr === 'parapharmacie') {
+  category = 'Parapharmacie';
+} else if (roleStr === 'labo_analyse') {
+  category = "Laboratoire d'analyses";
+} else if (roleStr === 'centre_radiologie') {
+  category = 'Centre de radiologie';
+}
 
-    // Handle specialty from profile data or user data
-    let displaySpecialty = user.specialite || user.specialty || category;
-    if (user.profile_data && user.profile_data.specialty) {
-      if (Array.isArray(user.profile_data.specialty)) {
-        displaySpecialty = user.profile_data.specialty[0] || category;
-      } else if (typeof user.profile_data.specialty === 'string') {
-        displaySpecialty = user.profile_data.specialty || category;
-      }
-    } else if (Array.isArray(displaySpecialty)) {
-      displaySpecialty = displaySpecialty[0] || category;
-    }
-    if (typeof displaySpecialty === 'string') {
-      displaySpecialty = displaySpecialty.replace(/^\["?|"?\]$/g, '').replace(/"/g, '');
-    }
+// Handle specialty from profile data or user data
+let displaySpecialty = user.specialite || user.specialty || category;
+if (user.profile_data && user.profile_data.specialty) {
+  if (Array.isArray(user.profile_data.specialty)) {
+    displaySpecialty = user.profile_data.specialty[0] || category;
+  } else if (typeof user.profile_data.specialty === 'string') {
+    displaySpecialty = user.profile_data.specialty || category;
+  }
+} else if (Array.isArray(displaySpecialty)) {
+  displaySpecialty = displaySpecialty[0] || category;
+}
+if (typeof displaySpecialty === 'string') {
+  displaySpecialty = displaySpecialty.replace(/^\["?|"?\]$/g, '').replace(/"/g, '');
+}
 
-    return {
-      ...user,
-      displayName,
-      title,
-      category,
-      specialty: displaySpecialty,
-      location: user.ville || user.profile_data?.ville || user.city || user.adresse || user.address || city,
-      phone: user.telephone || user.phone || user.profile_data?.telephone || '',
-    };
-  };
+return {
+  ...user,
+  displayName,
+  title,
+  category,
+  specialty: displaySpecialty,
+  location: user.ville || user.profile_data?.ville || user.city || user.adresse || user.address || city,
+  phone: user.telephone || user.phone || user.profile_data?.telephone || '',
+  displayImage: pickProfileImage(user),
+};
+};
 
 // ...
 
@@ -1972,9 +2120,24 @@ return (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Left: minimal identity */}
                     <div className="lg:col-span-1 flex gap-4">
-                      <div className="h-16 w-16 rounded-full bg-blue-50 flex items-center justify-center text-blue-700">
-                        <FaUser className="h-7 w-7" />
-                      </div>
+                      <img
+                        src={formattedUser.displayImage || '/visante.png'}
+                        alt={formattedUser.displayName}
+                        className="h-16 w-16 rounded-full object-cover bg-gray-100 flex-shrink-0"
+                        loading="lazy"
+                        decoding="async"
+                        width={64}
+                        height={64}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const baseName = getNameForSlug(user);
+                          const nameSlug = createSlug(baseName);
+                          localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
+                          navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                        }}
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-col">
                           <button
@@ -2132,7 +2295,7 @@ return (
               <FaSearch className="h-12 w-12 text-gray-400" />
             </div>
             <h3 className="text-2xl font-bold text-gray-900 mb-3">Aucun praticien trouvé</h3>
-            <p className="text-gray-600 mb-6 text-lg">Essayez de modifier vos critères de recherche ou élargissez votre zone géographique</p>
+            <p className="text-gray-600 mb-6 text-lg">Modifiez vos critères ou élargissez la zone de recherche.</p>
             <button
               onClick={() => {
                 setSearchQuery('');
@@ -2140,7 +2303,7 @@ return (
               }}
               className="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-blue-700 transition-colors"
             >
-              🔄 Réinitialiser les filtres
+              Réinitialiser les filtres
             </button>
           </div>
         )}
