@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { FaSearch, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaChevronLeft, FaChevronRight, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser, FaSignOutAlt, FaChevronUp } from 'react-icons/fa';
+import { FaSearch, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaChevronLeft, FaChevronRight, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser, FaSignOutAlt, FaChevronUp, FaMap, FaTimes, FaLocationArrow } from 'react-icons/fa';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
  
@@ -129,6 +129,14 @@ const resolveImageUrl = (path) => {
   // Normalize leading slash
   if (!p.startsWith('/')) p = `/${p}`;
 
+  // Map any 'public/' segments to '/storage/' to match Laravel public disk
+  if (/^\/public\//i.test(p)) {
+    p = p.replace(/^\/public\//i, '/storage/');
+  }
+  if (/^\/storage\/public\//i.test(p)) {
+    p = p.replace(/^\/storage\/public\//i, '/storage/');
+  }
+
   // If it already points to storage, return absolute
   if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
     return `${origin}${p}`;
@@ -221,6 +229,65 @@ const pickProfileImage = (user) => {
 
   if (candidates.length === 0) return '';
   return resolveImageUrl(candidates[0]);
+};
+
+// Choose the first raw image path without resolving to absolute URL
+const pickProfileImageRaw = (user) => {
+  if (!user) return '';
+  const pd = user?.profile_data || {};
+  const asStringPath = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string') return val.trim();
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        const s = asStringPath(item);
+        if (s) return s;
+      }
+      return '';
+    }
+    if (typeof val === 'object') {
+      const candidates = [val.url, val.path, val.src, val.image, val.file, val[0]];
+      for (const c of candidates) {
+        const s = asStringPath(c);
+        if (s) return s;
+      }
+      try { const str = String(val); if (str && str !== '[object Object]') return str; } catch (_) {}
+      return '';
+    }
+    return '';
+  };
+  const parseArrayish = (val) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return [];
+      try { const parsed = JSON.parse(s); return Array.isArray(parsed) ? parsed : []; } catch (_) {
+        return s.includes(',') ? s.split(',').map((x) => x.trim()).filter(Boolean) : [s];
+      }
+    }
+    return [];
+  };
+  const arrayCandidates = [user?.imgs, user?.gallery, pd?.imgs, pd?.gallery].flatMap(parseArrayish);
+  const candidates = [
+    user?.profile_image,
+    user?.etablissement_image,
+    user?.clinic_image,
+    user?.logo,
+    user?.avatar,
+    user?.photo,
+    pd?.profile_image,
+    pd?.etablissement_image,
+    pd?.clinic_image,
+    pd?.logo,
+    pd?.avatar,
+    pd?.photo,
+    ...arrayCandidates,
+  ]
+    .map(asStringPath)
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter(Boolean);
+  return candidates[0] || '';
 };
 
 // Apply multi-select category filters client-side
@@ -417,6 +484,7 @@ const CitySearchResults = () => {
   const [isDesktop, setIsDesktop] = useState(false);
   const [mobilePanelEntering, setMobilePanelEntering] = useState(false);
   const [desktopPanelEntering, setDesktopPanelEntering] = useState(false);
+  const [mapFullscreen, setMapFullscreen] = useState(false);
 
   // Focus trap util for mobile off-canvas panel
   const getFocusableElements = (container) => {
@@ -462,6 +530,15 @@ const CitySearchResults = () => {
     mql.addEventListener('change', update);
     return () => mql.removeEventListener('change', update);
   }, []);
+
+  // Lock body scroll when mobile map is fullscreen
+  useEffect(() => {
+    if (mapFullscreen && !isDesktop) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => { document.body.style.overflow = prev; };
+    }
+  }, [mapFullscreen, isDesktop]);
 
   // Animate panel enter on mount
   useEffect(() => {
@@ -646,6 +723,44 @@ const CitySearchResults = () => {
       if (retryTimer) clearInterval(retryTimer);
     };
   }, [mapContainerRef.current]);
+
+  // Ensure map init when opening mobile fullscreen (if not already done)
+  useEffect(() => {
+    if (!mapFullscreen || isDesktop) return;
+    const tryInit = () => {
+      const L = window.L;
+      if (!L || !mapContainerRef.current || mapInstanceRef.current) return false;
+      const map = L.map(mapContainerRef.current, { scrollWheelZoom: true, zoomControl: true, preferCanvas: true });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        updateWhenIdle: true,
+        keepBuffer: 2,
+      }).addTo(map);
+      const group = L.layerGroup();
+      map.addLayer(group);
+      const c = city && cityCenters[city] ? cityCenters[city] : defaultCenter;
+      map.setView([c.lat, c.lng], city && cityCenters[city] ? 12 : 6);
+      mapInstanceRef.current = map;
+      markersLayerRef.current = group;
+      return true;
+    };
+    if (!tryInit()) {
+      let retry = setInterval(() => {
+        if (tryInit()) { clearInterval(retry); retry = null; }
+      }, 150);
+      setTimeout(() => { if (retry) { clearInterval(retry); } }, 8000);
+      return () => { if (retry) clearInterval(retry); };
+    }
+  }, [mapFullscreen, isDesktop, city]);
+
+  // Fix Leaflet sizing after toggling fullscreen
+  useEffect(() => {
+    if (mapFullscreen && mapInstanceRef.current && !isDesktop) {
+      setTimeout(() => {
+        try { mapInstanceRef.current.invalidateSize(); } catch (_) {}
+      }, 120);
+    }
+  }, [mapFullscreen, isDesktop]);
 
   // Geocode and render markers (free Nominatim) for ALL filtered results
   useEffect(() => {
@@ -833,7 +948,7 @@ const CitySearchResults = () => {
     };
     run();
     return () => { cancelled = true; };
-  }, [doctors, city, cityCenters, currentPage, resultsPerPage, geocodeCache]);
+  }, [doctors, city, cityCenters, currentPage, resultsPerPage, geocodeCache, mapFullscreen]);
 
   const hasCitySelected = city && city !== 'Proximité' && city !== 'Toutes les villes' && city !== 'undefined';
   const mapCenter = useMemo(() => {
@@ -1018,6 +1133,11 @@ const CitySearchResults = () => {
             ville: org.ville,
             type: org.type,
             role_name: org.type,
+            // Expose top-level image fields for pickProfileImage()
+            profile_image: org.profile_image,
+            etablissement_image: org.etablissement_image,
+            gallery: org.gallery,
+            imgs: org.imgs,
             profile_data: {
               specialty: org.services,
               ville: org.ville,
@@ -1025,7 +1145,12 @@ const CitySearchResults = () => {
               org_presentation: org.org_presentation,
               services_description: org.services_description,
               description: org.description,
-              presentation: org.presentation
+              presentation: org.presentation,
+              // Mirror images into profile_data as well
+              profile_image: org.profile_image,
+              etablissement_image: org.etablissement_image,
+              gallery: org.gallery,
+              imgs: org.imgs,
             }
           }));
 
@@ -1038,19 +1163,14 @@ const CitySearchResults = () => {
                   return acc;
                 }, {})
               : {};
-            console.log('[Search Debug] /organizations/search returned', {
-              total: Array.isArray(orgResponse.data) ? orgResponse.data.length : 0,
-              byType: orgCountsRaw,
-              city,
-              orgApiUrl,
-            });
-
-            const transformedCounts = transformedOrgs.reduce((acc, o) => {
-              const t = (o.type || o.role_name || '').toLowerCase();
-              acc[t] = (acc[t] || 0) + 1;
-              return acc;
-            }, {});
-            console.log('[Search Debug] Transformed orgs counts', transformedCounts);
+            if (process.env.NODE_ENV !== 'production') {
+              console.log('[Search Debug] /organizations/search returned', {
+                total: Array.isArray(orgResponse.data) ? orgResponse.data.length : 0,
+                byType: orgCountsRaw,
+                city,
+                orgApiUrl,
+              });
+            }
           } catch (e) {
             // no-op for debugging
           }
@@ -1117,6 +1237,11 @@ const CitySearchResults = () => {
                 ville: clinic.clinic_ville || clinic.ville,
                 type: 'clinique',
                 role_name: 'clinique',
+                // Expose top-level image fields for pickProfileImage()
+                profile_image: clinic.profile_image,
+                etablissement_image: clinic.etablissement_image,
+                gallery: clinic.gallery,
+                imgs: clinic.imgs,
                 profile_data: {
                   specialty: clinic.services,
                   ville: clinic.clinic_ville || clinic.ville,
@@ -1124,42 +1249,75 @@ const CitySearchResults = () => {
                   clinic_presentation: clinic.clinic_presentation,
                   services_description: clinic.services_description,
                   description: clinic.description,
-                  presentation: clinic.presentation || clinic.clinic_presentation
+                  presentation: clinic.presentation || clinic.clinic_presentation,
+                  // Mirror images into profile_data as well (for robustness)
+                  profile_image: clinic.profile_image,
+                  etablissement_image: clinic.etablissement_image,
+                  gallery: clinic.gallery,
+                  imgs: clinic.imgs
                 }
               };
             })
             .filter(Boolean);
 
-          // Dedup strategy: if a professional entry is linked to a clinic (via nom_clinique/org_name)
-          // and that clinic exists, keep the professional entry but rename it to the clinic name,
-          // and remove the separate clinic card.
+          // Dedup strategy (revised): if a professional entry references an existing clinic name,
+          // DROP the professional entry and KEEP the clinic card. Also dedupe clinics by slug.
           const clinicSlugSet = new Set(
             transformedClinics
               .map((c) => createSlug(String(c.nom_clinique || c.name || '')))
               .filter(Boolean)
           );
 
-          const mergedProfessionals = allUsers.map((u) => {
+          const professionalsWithoutClinics = allUsers.filter((u) => {
             const orgCandidate = u.nom_clinique || u.org_name || u.profile_data?.nom_clinique || u.profile_data?.org_name || '';
             const s = orgCandidate ? createSlug(String(orgCandidate)) : '';
-            if (s && clinicSlugSet.has(s)) {
-              return { ...u, asClinic: true, nom_clinique: orgCandidate };
-            }
-            return u;
+            // If this professional is effectively a clinic, drop it (we'll keep the clinic card)
+            return !(s && clinicSlugSet.has(s));
           });
 
-          const coveredSlugs = new Set(
-            mergedProfessionals
-              .filter((u) => u.asClinic)
-              .map((u) => createSlug(String(u.nom_clinique || u.org_name || '')))
-              .filter(Boolean)
-          );
+          // Dedupe clinics by slug to avoid duplicates returned by APIs
+          const uniqueClinicMap = new Map();
+          for (const c of transformedClinics) {
+            const slug = createSlug(String(c.nom_clinique || c.name || ''));
+            if (!slug) continue;
+            if (!uniqueClinicMap.has(slug)) uniqueClinicMap.set(slug, c);
+          }
+          const uniqueClinics = Array.from(uniqueClinicMap.values());
 
-          const filteredClinics = transformedClinics.filter(
-            (c) => !coveredSlugs.has(createSlug(String(c.nom_clinique || c.name || '')))
-          );
+          allUsers = [...professionalsWithoutClinics, ...transformedOrgs, ...transformedPharmacies, ...uniqueClinics];
 
-          allUsers = [...mergedProfessionals, ...transformedOrgs, ...transformedPharmacies, ...filteredClinics];
+          // Final de-duplication by user id: prefer clinic entries with proper clinic name and images
+          const score = (u) => {
+            const t = String(u.type || u.role_name || '').toLowerCase();
+            let s = 0;
+            if (t === 'clinique') s += 100;
+            if (u.nom_clinique && String(u.nom_clinique).trim().length > 0) s += 20;
+            const imgs = (() => {
+              try {
+                const arrs = [];
+                if (Array.isArray(u.imgs)) arrs.push(u.imgs);
+                if (typeof u.imgs === 'string') { try { const p = JSON.parse(u.imgs); if (Array.isArray(p)) arrs.push(p); } catch (_) { arrs.push([u.imgs]); } }
+                if (Array.isArray(u.gallery)) arrs.push(u.gallery);
+                if (typeof u.gallery === 'string') { try { const p = JSON.parse(u.gallery); if (Array.isArray(p)) arrs.push(p); } catch (_) { arrs.push([u.gallery]); } }
+                return arrs.flat().filter(Boolean).length;
+              } catch (_) { return 0; }
+            })();
+            if (u.etablissement_image) s += 10;
+            if (u.profile_image) s += 8;
+            s += Math.min(10, imgs);
+            return s;
+          };
+          const finalById = new Map();
+          for (const u of allUsers) {
+            if (!u || typeof u.id === 'undefined' || u.id === null) continue;
+            const prev = finalById.get(u.id);
+            if (!prev) {
+              finalById.set(u.id, u);
+            } else {
+              finalById.set(u.id, score(u) >= score(prev) ? u : prev);
+            }
+          }
+          allUsers = Array.from(finalById.values());
 
           // Debug: composition before filtering
           try {
@@ -1168,13 +1326,15 @@ const CitySearchResults = () => {
               acc[t] = (acc[t] || 0) + 1;
               return acc;
             }, {});
-            console.log('[Search Debug] Aggregated before filtering', {
-              total: allUsers.length,
-              byType: beforeCounts,
-              city,
-              selectedSpecialties,
-              query: urlSearchQuery,
-            });
+            if (process.env.NODE_ENV !== 'production') {
+              console.log('[Search Debug] Aggregated before filtering', {
+                total: allUsers.length,
+                byType: beforeCounts,
+                city,
+                selectedSpecialties,
+                query: urlSearchQuery,
+              });
+            }
           } catch (e) {
             // no-op
           }
@@ -1304,7 +1464,7 @@ const CitySearchResults = () => {
             acc[t] = (acc[t] || 0) + 1;
             return acc;
           }, {});
-          console.log('[Search Debug] After filtering', {
+          if (process.env.NODE_ENV !== 'production') console.log('[Search Debug] After filtering', {
             total: filteredUsers.length,
             byType: afterCounts,
           });
@@ -1392,7 +1552,7 @@ const CitySearchResults = () => {
       }
       return arr; // relevance (backend order)
     } catch (err) {
-      console.error('[Search Debug] Sorting error:', err);
+      if (process.env.NODE_ENV !== 'production') console.error('[Search Debug] Sorting error:', err);
       return arr;
     }
   }, [doctors, sortBy]);
@@ -2076,7 +2236,11 @@ return (
               const actionsAllowed = rawRole !== 'pharmacie' && rawRole !== 'parapharmacie';
               const roleLabelValue = roleToLabel(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || '')));
               const openState = (() => {
-                if (!hasExplicitHours) return null;
+                // Show open/closed for clinics and laboratories even if hours are not explicitly set
+                const isClinic = rawRole === 'clinique';
+                const isLab = rawRole === 'labo_analyse' || rawRole === 'centre_radiologie';
+                const considerHours = hasExplicitHours || isClinic || isLab;
+                if (!considerHours) return null;
                 try {
                   const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
                   const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
@@ -2102,8 +2266,9 @@ return (
                   onClick={() => {
                     const baseName = getNameForSlug(user);
                     const nameSlug = createSlug(baseName);
-                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                    const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                   }}
                   role="link"
                   tabIndex={0}
@@ -2112,8 +2277,9 @@ return (
                       e.preventDefault();
                       const baseName = getNameForSlug(user);
                       const nameSlug = createSlug(baseName);
-                      localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                      navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                      const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                      localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                      navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                     }
                   }}
                 >
@@ -2126,16 +2292,47 @@ return (
                         className="h-16 w-16 rounded-full object-cover bg-gray-100 flex-shrink-0"
                         loading="lazy"
                         decoding="async"
+                        referrerPolicy="no-referrer"
+                        data-raw={pickProfileImageRaw(user)}
+                        onError={(e) => {
+                          try {
+                            const attempted = e.currentTarget.getAttribute('data-fallback');
+                            if (!attempted) {
+                              const raw = e.currentTarget.getAttribute('data-raw') || '';
+                              const s = String(raw).replace(/\\\\/g, '/');
+                              if (s) {
+                                let p = s.startsWith('/') ? s : `/${s}`;
+                                if (/^\/public\//i.test(p)) {
+                                  p = p.replace(/^\/public\//i, '/storage/');
+                                }
+                                if (/^\/storage\/public\//i.test(p)) {
+                                  p = p.replace(/^\/storage\/public\//i, '/storage/');
+                                }
+                                if (!/^\/storage\//i.test(p)) {
+                                  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
+                                  if (needsStoragePrefix) {
+                                    p = `/storage${p}`;
+                                  }
+                                }
+                                const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
+                                e.currentTarget.setAttribute('data-fallback', '1');
+                                e.currentTarget.src = `${base}${p}`;
+                                return;
+                              }
+                            }
+                          } catch (_) {}
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/visante.png';
+                        }}
                         width={64}
                         height={64}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
                         onClick={(e) => {
                           e.stopPropagation();
                           const baseName = getNameForSlug(user);
                           const nameSlug = createSlug(baseName);
-                          localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                          navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                          const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                          localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                          navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                         }}
                       />
                       <div className="flex-1 min-w-0">
@@ -2146,8 +2343,9 @@ return (
                               e.stopPropagation();
                               const baseName = getNameForSlug(user);
                               const nameSlug = createSlug(baseName);
-                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                              const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                             }}
                           >
                             {formattedUser.title ? `${formattedUser.title} ${formattedUser.displayName}` : formattedUser.displayName}
@@ -2178,8 +2376,9 @@ return (
                               e.stopPropagation();
                               const baseName = getNameForSlug(user);
                               const nameSlug = createSlug(baseName);
-                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}`);
+                              const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                             }}
                             aria-label={`Voir le profil de ${formattedUser.displayName}`}
                           >
@@ -2385,14 +2584,48 @@ return (
           </div>
         )}
         </div>
-        {/* Right: Carte OpenStreetMap (CDN) avec tous les résultats filtrés */}
-        <div className="order-1 lg:order-2 lg:col-span-4 self-start" style={{ position: 'sticky', top: '6.5rem', zIndex: 20 }}>
-          <div className="bg-white border border-gray-200 rounded-lg p-3 shadow-lg" style={{ position: 'sticky', top: '6.5rem' }}>
-            <div className="relative">
+        {/* Right: Carte OpenStreetMap (desktop sticky) or Mobile Fullscreen Overlay */}
+        <div
+          className={isDesktop ? "order-1 lg:order-2 lg:col-span-4 self-start" : (mapFullscreen ? "fixed inset-0 z-[1000] bg-white" : "hidden")}
+          style={isDesktop ? { position: 'sticky', top: '6.5rem', zIndex: 20 } : (mapFullscreen ? { position: 'fixed', inset: 0 } : {})}
+        >
+          {/* Mobile overlay header */}
+          {!isDesktop && mapFullscreen && (
+            <div className="absolute top-0 left-0 right-0 h-14 bg-white border-b flex items-center justify-between px-3 z-[1001]">
+              <button
+                className="inline-flex items-center gap-2 text-gray-700 hover:text-gray-900"
+                onClick={() => setMapFullscreen(false)}
+              >
+                <FaTimes />
+                Fermer
+              </button>
+              <div className="font-semibold">Carte</div>
+              <div className="flex items-center gap-2">
+                <button
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white shadow hover:bg-blue-700"
+                  onClick={() => {
+                    try {
+                      if (!navigator.geolocation || !mapInstanceRef.current) return;
+                      navigator.geolocation.getCurrentPosition((pos) => {
+                        const { latitude, longitude } = pos.coords;
+                        mapInstanceRef.current.setView([latitude, longitude], 14);
+                      });
+                    } catch (_) {}
+                  }}
+                  aria-label="Centrer sur ma position"
+                  title="Centrer sur ma position"
+                >
+                  <FaLocationArrow />
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={isDesktop ? "bg-white border border-gray-200 rounded-lg p-3 shadow-lg" : "w-full h-full"} style={isDesktop ? { position: 'sticky', top: '6.5rem' } : {}}>
+            <div className="relative" style={!isDesktop && mapFullscreen ? { paddingTop: '3.5rem', height: '100%' } : {}}>
               <div
                 ref={mapContainerRef}
                 aria-label="Carte des résultats"
-                style={{ width: '100%', height: 'min(520px, calc(100vh - 12rem))', borderRadius: '0.5rem' }}
+                style={isDesktop ? { width: '100%', height: 'min(520px, calc(100vh - 12rem))', borderRadius: '0.5rem' } : { width: '100%', height: 'calc(100vh - 3.5rem)', borderRadius: 0 }}
               />
               {(mapLoading || geoDone < geoTotal) && (
                 <div className="absolute top-2 left-2 z-[400] bg-white/90 backdrop-blur rounded px-2 py-1 text-xs shadow border border-gray-200 flex items-center gap-2" role="status" aria-live="polite">
@@ -2407,6 +2640,18 @@ return (
           </div>
         </div>
       </div>
+      {!isDesktop && !mapFullscreen && (
+        <button
+          type="button"
+          onClick={() => setMapFullscreen(true)}
+          className="fixed bottom-20 right-6 z-50 rounded-full bg-white text-blue-700 shadow-lg border border-blue-200 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-400/60 px-3 py-2 flex items-center gap-2"
+          aria-label="Afficher la carte"
+          title="Afficher la carte"
+        >
+          <FaMap className="h-5 w-5" />
+          <span className="text-sm font-semibold">Carte</span>
+        </button>
+      )}
       {showScrollTop && (
         <button
           type="button"

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FaQrcode, FaCamera, FaStop, FaCheckCircle, FaTimesCircle, FaUser, FaCrown, FaExclamationTriangle, FaShieldAlt } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import jsQR from 'jsqr';
@@ -12,6 +13,9 @@ const QRScanner = () => {
   const [error, setError] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [doctorAuth, setDoctorAuth] = useState(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const [showModal, setShowModal] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const canvasRef = useRef(null);
@@ -60,33 +64,94 @@ const QRScanner = () => {
 
   // Start camera and scanning
   const startScanning = async () => {
-    // Check doctor authentication before allowing camera access
+    // Require professional authentication before opening the preview
     if (!doctorAuth || !doctorAuth.verified) {
-      setError('Scanner non autorisé - Authentification professionnelle requise');
+      setError('Accès non autorisé - Authentification professionnelle requise');
       return;
     }
-
     try {
       setError('');
       setScannedData(null);
       setScanResult(null);
+      // Ensure the <video> mounts before attaching stream
+      setIsScanning(true);
+      setVideoReady(false);
+      setShowHint(false);
+      setShowModal(true);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
 
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { facingMode: 'environment' } // Use back camera if available
-      });
-      
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        streamRef.current = stream;
-        setIsScanning(true);
-        
-        // Start scanning interval
-        scanIntervalRef.current = setInterval(() => {
-          captureAndScan();
-        }, 1000);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setIsScanning(false);
+        setError('Appareil photo non pris en charge dans ce navigateur.');
+        return;
       }
+
+      // Warn if not a secure context (mobile browsers often require HTTPS)
+      try {
+        const host = (window.location.hostname || '').toLowerCase();
+        const isLocal = /^localhost$|^127\.0\.0\.1$/.test(host);
+        if (!window.isSecureContext && !isLocal) {
+          setError("La caméra peut être bloquée sans HTTPS. Ouvrez la page en HTTPS sur mobile.");
+        }
+      } catch (_) {}
+
+      let stream;
+      try {
+        // Use back camera only
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch (_) {
+        // Fallback to any camera
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+      
+      // Attach stream to video with retries (portal render can be async)
+      streamRef.current = stream;
+      const tryAttach = async () => {
+        const video = videoRef.current;
+        if (!video) return false;
+        try {
+          video.srcObject = stream;
+        } catch (e) {
+          try {
+            const url = window.URL || window.webkitURL;
+            video.src = url.createObjectURL(stream);
+          } catch (_) {}
+        }
+        video.muted = true;
+        video.playsInline = true;
+        try { video.setAttribute('playsinline', 'true'); } catch(_) {}
+        video.onloadedmetadata = () => {
+          setVideoReady(true);
+          try { video.play().catch(() => {}); } catch (_) {}
+        };
+        video.oncanplay = () => setVideoReady(true);
+        video.onplaying = () => setVideoReady(true);
+        try { await video.play(); } catch (_) { /* ignore */ }
+        return true;
+      };
+      let attempts = 0;
+      const attachLoop = async () => {
+        if (await tryAttach()) {
+          // Start scanning interval (idempotent)
+          if (!scanIntervalRef.current) {
+            scanIntervalRef.current = setInterval(() => {
+              captureAndScan();
+            }, 1000);
+          }
+          return;
+        }
+        if (++attempts < 40) setTimeout(attachLoop, 50);
+      };
+      attachLoop();
     } catch (err) {
-      setError('Impossible d\'accéder à la caméra. Veuillez autoriser l\'accès.');
+      setIsScanning(false);
+      const name = err?.name || 'CameraError';
+      const msg = err?.message || '';
+      setError(`Impossible d'accéder à la caméra (${name}). ${msg}`);
+      setShowModal(false);
       console.error('Camera access error:', err);
     }
   };
@@ -102,8 +167,14 @@ const QRScanner = () => {
       clearInterval(scanIntervalRef.current);
       scanIntervalRef.current = null;
     }
-    
+    const v = videoRef.current;
+    if (v) {
+      try { v.pause(); } catch(_) {}
+      try { v.srcObject = null; } catch(_) { try { v.src = ''; } catch(_) {} }
+    }
+    setVideoReady(false);
     setIsScanning(false);
+    setShowModal(false);
   };
 
   // Capture frame and attempt to scan QR code
@@ -253,7 +324,39 @@ const QRScanner = () => {
     };
   }, []);
 
+  // Ensure stream attaches to <video> if it mounts slightly later
+  useEffect(() => {
+    if (!isScanning) return;
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (video && stream && video.srcObject !== stream) {
+      video.srcObject = stream;
+      try { video.play(); } catch (_) {}
+    }
+  }, [isScanning]);
+
+  // Show a helpful hint if video doesn't become ready shortly
+  useEffect(() => {
+    if (!isScanning || videoReady) return;
+    const t = setTimeout(() => setShowHint(true), 3500);
+    return () => clearTimeout(t);
+  }, [isScanning, videoReady]);
+
+  // Close on ESC and lock scroll when modal is open
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e) => { if (e.key === 'Escape') stopScanning(); };
+    document.addEventListener('keydown', onKeyDown);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prev;
+    };
+  }, [showModal]);
+
   return (
+    <>
     <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
       <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center">
         <FaQrcode className="text-blue-600 mr-3" />
@@ -282,24 +385,7 @@ const QRScanner = () => {
           )}
         </div>
 
-        {/* Camera View */}
-        {isScanning && (
-          <div className="relative">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              className="w-full max-w-md mx-auto rounded-lg border-2 border-blue-300"
-            />
-            <canvas ref={canvasRef} className="hidden" />
-            <div className="absolute inset-0 border-4 border-blue-500 rounded-lg pointer-events-none">
-              <div className="absolute top-4 left-4 w-8 h-8 border-l-4 border-t-4 border-blue-500"></div>
-              <div className="absolute top-4 right-4 w-8 h-8 border-r-4 border-t-4 border-blue-500"></div>
-              <div className="absolute bottom-4 left-4 w-8 h-8 border-l-4 border-b-4 border-blue-500"></div>
-              <div className="absolute bottom-4 right-4 w-8 h-8 border-r-4 border-b-4 border-blue-500"></div>
-            </div>
-          </div>
-        )}
+        {/* Camera preview is shown in a popup modal to match the requested UX */}
 
         {/* Drag and Drop Upload Area */}
         <div 
@@ -323,6 +409,7 @@ const QRScanner = () => {
           <input
             type="file"
             accept="image/*"
+            capture="environment"
             onChange={(e) => handleFileUpload(e.target.files[0])}
             className="hidden"
             id="qr-upload"
@@ -493,6 +580,44 @@ const QRScanner = () => {
         )}
       </div>
     </div>
+
+    {showModal && createPortal(
+      <div
+        className="fixed inset-0 flex items-center justify-center bg-transparent"
+        onClick={(e) => { if (e.target === e.currentTarget) stopScanning(); }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Scanner QR Code"
+        style={{ zIndex: 2147483647 }}
+      >
+        <div className="relative bg-white rounded-xl shadow-2xl p-3 md:p-4" style={{ width: '520px', maxWidth: '92vw' }}>
+          <button
+            onClick={stopScanning}
+            className="absolute top-2 right-2 px-3 py-1.5 text-sm rounded-md bg-gray-100 hover:bg-gray-200 text-gray-800 border"
+            aria-label="Fermer"
+          >
+            Fermer
+          </button>
+          <div className="relative w-full rounded-lg overflow-hidden border border-gray-200 bg-black" style={{ paddingTop: '100%' }}>
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <canvas ref={canvasRef} className="hidden" />
+            {!videoReady && (
+              <div className="absolute inset-0 flex items-center justify-center text-white text-sm bg-black/30">
+                Initialisation de la caméra...
+              </div>
+            )}
+          </div>
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
   );
 };
 

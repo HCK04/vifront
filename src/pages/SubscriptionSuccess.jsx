@@ -12,6 +12,11 @@ const SubscriptionSuccess = () => {
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      setError("Les abonnements sont désactivés en production.");
+      setLoading(false);
+      return;
+    }
     const sessionId = searchParams.get('session_id');
     if (sessionId) {
       verifySubscription(sessionId);
@@ -45,7 +50,10 @@ const SubscriptionSuccess = () => {
       const data = await response.json();
       setSubscriptionData(data);
     } catch (error) {
-      console.error('Error verifying subscription:', error);
+      if (process.env.NODE_ENV !== 'production') {
+        // eslint-disable-next-line no-console
+        console.error('Error verifying subscription:', error);
+      }
       setError('Erreur lors de la vérification de l\'abonnement');
     } finally {
       setLoading(false);

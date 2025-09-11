@@ -103,20 +103,50 @@ const daysOfWeek = [
 
 const transportOptions = [
   "Métro",
-  "Bus", 
+  "Bus",
   "Tramway",
-  "Parking disponible",
-  "Vélo",
-  "À pied"
+  "Parking public",
+  "Parking privé",
+  "Station de taxi",
+  "Vélib/Vélos en libre-service"
 ];
 
 const paymentOptions = [
   "Espèces",
-  "Carte bancaire",
-  "Chèque",
-  "Virement",
-  "Assurance maladie"
+  "Cartes bancaires",
+  "Chèques",
+  "Virements",
+  "Paiement mobile"
 ];
+
+// Normalize arbitrary arrays to allowed AUTH options (dedupe + map synonyms + filter unknowns)
+const normalizeAuthList = (arr, allowed, map = {}) => {
+  try {
+    const a = Array.isArray(arr) ? arr : [];
+    const mapped = a.map((s) => {
+      const v = String(s || '').trim();
+      return Object.prototype.hasOwnProperty.call(map, v) ? map[v] : v;
+    });
+    const filtered = mapped.filter((v) => allowed.includes(v));
+    return Array.from(new Set(filtered));
+  } catch (_) {
+    return [];
+  }
+};
+
+const normalizeToAuthTransport = (arr) => normalizeAuthList(arr, transportOptions, {
+  "Parking disponible": "Parking public",
+  "Parking": "Parking public",
+  "Taxi": "Station de taxi",
+  "Vélo": "Vélib/Vélos en libre-service",
+});
+
+const normalizeToAuthPayment = (arr) => normalizeAuthList(arr, paymentOptions, {
+  "Carte bancaire": "Cartes bancaires",
+  "Chèque": "Chèques",
+  "Virement": "Virements",
+  // "Assurance maladie" intentionally not mapped; will be filtered out
+});
 
 
 const DoctorProfile = () => {
@@ -176,6 +206,9 @@ const DoctorProfile = () => {
   
   // Document preview state
   const [showCartePreview, setShowCartePreview] = useState(false);
+  // New entries editors
+  const [newDiplome, setNewDiplome] = useState({ nom: "", universite: "", annee: "" });
+  const [newExperience, setNewExperience] = useState({ poste: "", etablissement: "", ville: "", periode: "", description: "" });
 
   useEffect(() => {
     const load = async () => {
@@ -336,8 +369,8 @@ const DoctorProfile = () => {
           disponible: doctorProfile.disponible ?? orgProfile.disponible ?? true,
           absence_end_date: doctorProfile.absence_end_date || "",
           jours_disponibles: joursDisponiblesArray,
-          moyens_transport: moyensTransportArray,
-          moyens_paiement: moyensPaiementArray,
+          moyens_transport: normalizeToAuthTransport(moyensTransportArray),
+          moyens_paiement: normalizeToAuthPayment(moyensPaiementArray),
           informations_pratiques: doctorProfile.informations_pratiques || orgProfile.informations_pratiques || "",
           contact_urgence: doctorProfile.contact_urgence || orgProfile.contact_urgence || "",
           services_description: orgProfile.services_description || "",
@@ -746,8 +779,8 @@ const DoctorProfile = () => {
       disponible: doctorProfile.disponible ?? orgProfile.disponible ?? true,
       absence_end_date: doctorProfile.absence_end_date || "",
       jours_disponibles: joursDisponiblesArray,
-      moyens_transport: moyensTransportArray,
-      moyens_paiement: moyensPaiementArray,
+      moyens_transport: normalizeToAuthTransport(moyensTransportArray),
+      moyens_paiement: normalizeToAuthPayment(moyensPaiementArray),
       informations_pratiques: doctorProfile.informations_pratiques || orgProfile.informations_pratiques || "",
       contact_urgence: doctorProfile.contact_urgence || orgProfile.contact_urgence || "",
       services_description: orgProfile.services_description || "",
@@ -803,9 +836,9 @@ const DoctorProfile = () => {
     const isSelected = currentTransports.includes(transport);
     
     if (isSelected) {
-      onChange("moyens_transport", currentTransports.filter(t => t !== transport));
+      onChange("moyens_transport", normalizeToAuthTransport(currentTransports.filter(t => t !== transport)));
     } else {
-      onChange("moyens_transport", [...currentTransports, transport]);
+      onChange("moyens_transport", normalizeToAuthTransport([...currentTransports, transport]));
     }
   };
 
@@ -815,9 +848,9 @@ const DoctorProfile = () => {
     const isSelected = currentPayments.includes(payment);
     
     if (isSelected) {
-      onChange("moyens_paiement", currentPayments.filter(p => p !== payment));
+      onChange("moyens_paiement", normalizeToAuthPayment(currentPayments.filter(p => p !== payment)));
     } else {
-      onChange("moyens_paiement", [...currentPayments, payment]);
+      onChange("moyens_paiement", normalizeToAuthPayment([...currentPayments, payment]));
     }
   };
 
@@ -875,6 +908,8 @@ const DoctorProfile = () => {
       }
 
       // 2) Prepare update payload
+      // Sanitize arrays (deduplicate, trim)
+      const uniqClean = (arr) => Array.from(new Set((arr || []).map((s) => String(s).trim()))).filter(Boolean);
       const payload = {
         name: form.name?.trim(),
         email: form.email?.trim(),
@@ -892,9 +927,9 @@ const DoctorProfile = () => {
         experiences: JSON.stringify(form.experiences || []),
         disponible: form.disponible,
         absence_end_date: form.absence_end_date || null,
-        jours_disponibles: JSON.stringify(form.jours_disponibles || []),
-        moyens_transport: JSON.stringify(form.moyens_transport || []),
-        moyens_paiement: JSON.stringify(form.moyens_paiement || []),
+        jours_disponibles: JSON.stringify(uniqClean(form.jours_disponibles)),
+        moyens_transport: JSON.stringify(normalizeToAuthTransport(uniqClean(form.moyens_transport))),
+        moyens_paiement: JSON.stringify(normalizeToAuthPayment(uniqClean(form.moyens_paiement))),
         informations_pratiques: form.informations_pratiques,
         contact_urgence: form.contact_urgence,
       };
@@ -1144,120 +1179,131 @@ const DoctorProfile = () => {
         </motion.div>
 
         {/* Galerie du cabinet */}
-        {(isEditing || (Array.isArray(galleryImgs) && galleryImgs.length > 0)) && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6"
-          >
-            <div className="bg-white rounded-2xl shadow-lg p-6">
-              <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                <FaImage className="text-blue-600" />
-                Galerie du cabinet
-              </h2>
-              {/* Grid view */}
-              {!isEditing && Array.isArray(galleryImgs) && galleryImgs.length > 0 && (
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                  {galleryImgs.slice(0, MAX_GALLERY_SLOTS).map((img, i) => (
-                    <div key={i} className="w-full h-24 sm:h-28 bg-gray-100 rounded-lg overflow-hidden">
-                      <img
-                        src={resolveImageUrl(img)}
-                        alt={`Photo ${i+1}`}
-                        className="w-full h-full object-cover"
-                        onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Edit mode: 6 fixed slots with delete/replace */}
-              {isEditing && (
-                <div>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                    {Array.from({ length: MAX_GALLERY_SLOTS }).map((_, i) => {
-                      const existing = galleryImgs[i];
-                      const replacingFile = slotUploads[i];
-                      const markedDelete = slotDeletes.has(i);
-                      let previewSrc = '';
-                      if (replacingFile) previewSrc = URL.createObjectURL(replacingFile);
-                      else if (existing) previewSrc = resolveImageUrl(existing);
-                      return (
-                        <div key={i} className="flex flex-col items-center">
-                          <div className={`relative w-full h-24 sm:h-28 rounded-lg overflow-hidden flex items-center justify-center ${previewSrc ? 'bg-black/5' : 'bg-gray-50 border-2 border-dashed border-gray-200'}`}>
-                            {previewSrc ? (
-                              <img
-                                src={previewSrc}
-                                alt={`Slot ${i+1}`}
-                                className="w-full h-full object-cover"
-                                onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
-                              />
-                            ) : (
-                              <img
-                                src={placeholderNoImg}
-                                alt={`Slot ${i+1}`}
-                                className="w-full h-full object-cover opacity-70"
-                                onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
-                              />
-                            )}
-                            <div className="absolute top-1 right-1 flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => triggerSlotReplace(i)}
-                                className="p-1.5 rounded bg-white/90 hover:bg-white text-gray-700 shadow ring-1 ring-gray-200"
-                                title="Remplacer/ajouter"
-                              >
-                                <FaSyncAlt className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSlotDeleteToggle(i)}
-                                className={`p-1.5 rounded ${markedDelete ? 'bg-red-600 text-white' : 'bg-white/90 hover:bg-white text-gray-700'} shadow ring-1 ring-gray-200`}
-                                title={markedDelete ? 'Annuler suppression' : 'Supprimer'}
-                              >
-                                <FaTrash className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                          {markedDelete && (
-                            <div className="mt-1 text-xs font-semibold text-red-600">Supprimée</div>
-                          )}
-                        </div>
-                      );
-                    })}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6"
+        >
+          <div className="bg-white rounded-2xl shadow-lg p-6">
+            <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+              <FaImage className="text-blue-600" />
+              Galerie du cabinet
+            </h2>
+            {/* Empty state (view mode) */}
+            {!isEditing && (!Array.isArray(galleryImgs) || galleryImgs.length === 0) && (
+              <div className="flex flex-col items-start gap-3 text-sm text-gray-600">
+                <div>Aucune photo du cabinet pour le moment.</div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="inline-flex items-center px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                >
+                  Ajouter des photos
+                </button>
+              </div>
+            )}
+            {/* Grid view */}
+            {!isEditing && Array.isArray(galleryImgs) && galleryImgs.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                {galleryImgs.slice(0, MAX_GALLERY_SLOTS).map((img, i) => (
+                  <div key={i} className="w-full h-24 sm:h-28 bg-gray-100 rounded-lg overflow-hidden">
+                    <img
+                      src={resolveImageUrl(img)}
+                      alt={`Photo ${i+1}`}
+                      className="w-full h-full object-cover"
+                      onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                    />
                   </div>
-                  {/* hidden input for slot replace */}
-                  <input
-                    ref={slotFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={onSlotFilePicked}
-                  />
-                  {haveGalleryChanges() && (
-                    <div className="mt-4 flex justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={resetGalleryEdits}
-                        className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
-                      >
-                        Annuler
-                      </button>
-                      <button
-                        type="button"
-                        onClick={saveGalleryChanges}
-                        disabled={uploadingGallery}
-                        className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                      >
-                        {uploadingGallery ? 'Enregistrement...' : 'Enregistrer la galerie'}
-                      </button>
-                    </div>
-                  )}
+                ))}
+              </div>
+            )}
+
+            {/* Edit mode: 6 fixed slots with delete/replace */}
+            {isEditing && (
+              <div>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                  {Array.from({ length: MAX_GALLERY_SLOTS }).map((_, i) => {
+                    const existing = galleryImgs[i];
+                    const replacingFile = slotUploads[i];
+                    const markedDelete = slotDeletes.has(i);
+                    let previewSrc = '';
+                    if (replacingFile) previewSrc = URL.createObjectURL(replacingFile);
+                    else if (existing) previewSrc = resolveImageUrl(existing);
+                    return (
+                      <div key={i} className="flex flex-col items-center">
+                        <div className={`relative w-full h-24 sm:h-28 rounded-lg overflow-hidden flex items-center justify-center ${previewSrc ? 'bg-black/5' : 'bg-gray-50 border-2 border-dashed border-gray-200'}`}>
+                          {previewSrc ? (
+                            <img
+                              src={previewSrc}
+                              alt={`Slot ${i+1}`}
+                              className="w-full h-full object-cover"
+                              onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                            />
+                          ) : (
+                            <img
+                              src={placeholderNoImg}
+                              alt={`Slot ${i+1}`}
+                              className="w-full h-full object-cover opacity-70"
+                              onError={(e) => { e.currentTarget.src = placeholderNoImg; }}
+                            />
+                          )}
+                          <div className="absolute top-1 right-1 flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => triggerSlotReplace(i)}
+                              className="p-1.5 rounded bg-white/90 hover:bg-white text-gray-700 shadow ring-1 ring-gray-200"
+                              title="Remplacer/ajouter"
+                            >
+                              <FaSyncAlt className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSlotDeleteToggle(i)}
+                              className={`p-1.5 rounded ${markedDelete ? 'bg-red-600 text-white' : 'bg-white/90 hover:bg-white text-gray-700'} shadow ring-1 ring-gray-200`}
+                              title={markedDelete ? 'Annuler suppression' : 'Supprimer'}
+                            >
+                              <FaTrash className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        {markedDelete && (
+                          <div className="mt-1 text-xs font-semibold text-red-600">Supprimée</div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-          </motion.div>
-        )}
+                {/* hidden input for slot replace */}
+                <input
+                  ref={slotFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={onSlotFilePicked}
+                />
+                {haveGalleryChanges() && (
+                  <div className="mt-4 flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={resetGalleryEdits}
+                      className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={saveGalleryChanges}
+                      disabled={uploadingGallery}
+                      className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {uploadingGallery ? 'Enregistrement...' : 'Enregistrer la galerie'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </motion.div>
         <div className="grid grid-cols-1 gap-6">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -1532,6 +1578,25 @@ const DoctorProfile = () => {
                   placeholder="Certifications, formations spécialisées, distinctions, informations pratiques..."
                 />
               </div>
+              {/* Practical Information Section */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                  <FaCertificate className="mr-2 text-blue-500" />
+                  Informations pratiques
+                </label>
+                <textarea
+                  value={form.informations_pratiques}
+                  onChange={(e) => onChange("informations_pratiques", e.target.value)}
+                  disabled={!isEditing}
+                  rows={3}
+                  className={`w-full px-4 py-3 rounded-xl border transition-all resize-none ${
+                    isEditing
+                      ? "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      : "border-gray-200 bg-gray-50"
+                  }`}
+                  placeholder="Accès, stationnement, consignes pratiques, langues parlées, etc."
+                />
+              </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
@@ -1623,6 +1688,98 @@ const DoctorProfile = () => {
                     </div>
                   </div>
                 </div>
+                {/* Working days */}
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                    <FaCalendarAlt className="mr-2 text-green-600" />
+                    Jours de travail
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {daysOfWeek.map((d) => {
+                      const active = (form.jours_disponibles || []).includes(d.value);
+                      return (
+                        <button
+                          key={d.value}
+                          type="button"
+                          onClick={() => isEditing && handleWorkingDayToggle(d.value)}
+                          className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                            active
+                              ? 'bg-green-100 text-green-700 border-green-300'
+                              : 'bg-gray-50 text-gray-700 border-gray-300'
+                          } ${!isEditing ? 'cursor-not-allowed opacity-70' : 'hover:shadow-sm'}`}
+                          title={active ? 'Retirer' : 'Ajouter'}
+                        >
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Transport methods */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Moyens de transport</label>
+                  <div className="flex flex-wrap gap-2">
+                    {transportOptions.map((t) => {
+                      const active = (form.moyens_transport || []).includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => isEditing && handleTransportToggle(t)}
+                          className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                            active
+                              ? 'bg-blue-100 text-blue-700 border-blue-300'
+                              : 'bg-gray-50 text-gray-700 border-gray-300'
+                          } ${!isEditing ? 'cursor-not-allowed opacity-70' : 'hover:shadow-sm'}`}
+                        >
+                          {t}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Payment methods */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Moyens de paiement</label>
+                  <div className="flex flex-wrap gap-2">
+                    {paymentOptions.map((p) => {
+                      const active = (form.moyens_paiement || []).includes(p);
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => isEditing && handlePaymentToggle(p)}
+                          className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                            active
+                              ? 'bg-indigo-100 text-indigo-700 border-indigo-300'
+                              : 'bg-gray-50 text-gray-700 border-gray-300'
+                          } ${!isEditing ? 'cursor-not-allowed opacity-70' : 'hover:shadow-sm'}`}
+                        >
+                          {p}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Emergency contact */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Contact d'urgence</label>
+                  <input
+                    type="text"
+                    value={form.contact_urgence || ''}
+                    onChange={(e) => onChange('contact_urgence', e.target.value)}
+                    disabled={!isEditing}
+                    className={`w-full px-4 py-3 rounded-xl border transition-all ${
+                      isEditing
+                        ? 'border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                        : 'border-gray-200 bg-gray-50'
+                    }`}
+                    placeholder="Téléphone ou contact d'urgence"
+                  />
+                </div>
               </div>
 
               {/* Documents Section */}
@@ -1673,6 +1830,47 @@ const DoctorProfile = () => {
                       Aucun diplôme renseigné
                     </div>
                   )}
+
+                  {isEditing && (
+                    <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={newDiplome.nom}
+                        onChange={(e) => setNewDiplome((p) => ({ ...p, nom: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Intitulé du diplôme"
+                      />
+                      <input
+                        type="text"
+                        value={newDiplome.universite}
+                        onChange={(e) => setNewDiplome((p) => ({ ...p, universite: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Université / Établissement"
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newDiplome.annee}
+                          onChange={(e) => setNewDiplome((p) => ({ ...p, annee: e.target.value }))}
+                          className="flex-1 px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                          placeholder="Année"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newDiplome.nom?.trim()) return toast.error("Veuillez saisir l'intitulé du diplôme");
+                            const next = Array.isArray(form.diplomes) ? [...form.diplomes] : [];
+                            next.push({ ...newDiplome });
+                            onChange('diplomes', next);
+                            setNewDiplome({ nom: '', universite: '', annee: '' });
+                          }}
+                          className="px-4 py-3 rounded-xl bg-blue-600 text-white hover:bg-blue-700"
+                        >
+                          Ajouter
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Experiences */}
@@ -1720,6 +1918,54 @@ const DoctorProfile = () => {
                   ) : (
                     <div className="p-4 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 text-center text-gray-500">
                       Aucune expérience renseignée
+                    </div>
+                  )}
+
+                  {isEditing && (
+                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={newExperience.poste}
+                        onChange={(e) => setNewExperience((p) => ({ ...p, poste: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Poste / Fonction"
+                      />
+                      <input
+                        type="text"
+                        value={newExperience.etablissement}
+                        onChange={(e) => setNewExperience((p) => ({ ...p, etablissement: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Établissement"
+                      />
+                      <input
+                        type="text"
+                        value={newExperience.ville}
+                        onChange={(e) => setNewExperience((p) => ({ ...p, ville: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Ville"
+                      />
+                      <input
+                        type="text"
+                        value={newExperience.periode}
+                        onChange={(e) => setNewExperience((p) => ({ ...p, periode: e.target.value }))}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
+                        placeholder="Période (ex: 2018 - 2022)"
+                      />
+                      <div className="md:col-span-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newExperience.poste?.trim()) return toast.error('Veuillez saisir un poste');
+                            const next = Array.isArray(form.experiences) ? [...form.experiences] : [];
+                            next.push({ ...newExperience });
+                            onChange('experiences', next);
+                            setNewExperience({ poste: '', etablissement: '', ville: '', periode: '', description: '' });
+                          }}
+                          className="px-4 py-3 rounded-xl bg-green-600 text-white hover:bg-green-700"
+                        >
+                          Ajouter l'expérience
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

@@ -75,6 +75,18 @@ const serviceOptions = {
   ],
 };
 
+// Normalize incoming days to allowed set and dedupe
+const normalizeDays = (arr) => {
+  try {
+    const a = Array.isArray(arr) ? arr : [];
+    const cleaned = a.map((s) => String(s || '').trim());
+    const filtered = cleaned.filter((d) => daysOfWeek.includes(d));
+    return Array.from(new Set(filtered));
+  } catch (_) {
+    return [];
+  }
+};
+
 // City options (matching Auth.jsx)
 const cityOptions = [
   "Casablanca", "Rabat", "Fès", "Marrakech", "Agadir", "Tanger", 
@@ -82,6 +94,66 @@ const cityOptions = [
   "Khouribga", "Beni Mellal", "El Jadida", "Nador", "Settat", 
   "Laâyoune", "Salé", "Temara"
 ];
+
+// AUTH-aligned options (reuse same lists used in Auth.jsx)
+const transportOptions = [
+  "Métro",
+  "Bus",
+  "Tramway",
+  "Parking public",
+  "Parking privé",
+  "Station de taxi",
+  "Vélib/Vélos en libre-service",
+];
+
+const paymentOptions = [
+  "Espèces",
+  "Cartes bancaires",
+  "Chèques",
+  "Virements",
+  "Paiement mobile",
+];
+
+// Days of the week for availability selection
+const daysOfWeek = [
+  "Lundi",
+  "Mardi",
+  "Mercredi",
+  "Jeudi",
+  "Vendredi",
+  "Samedi",
+  "Dimanche",
+];
+
+// Normalization helpers to map legacy values to AUTH options and filter unknowns
+const normalizeAuthList = (arr, allowed, map = {}) => {
+  try {
+    const a = Array.isArray(arr) ? arr : [];
+    const mapped = a.map((s) => {
+      const v = String(s || '').trim();
+      return Object.prototype.hasOwnProperty.call(map, v) ? map[v] : v;
+    });
+    const filtered = mapped.filter((v) => allowed.includes(v));
+    return Array.from(new Set(filtered));
+  } catch (_) {
+    return [];
+  }
+};
+
+const normalizeToAuthTransport = (arr) => normalizeAuthList(arr, transportOptions, {
+  "Parking disponible": "Parking public",
+  "Parking": "Parking public",
+  "Taxi": "Station de taxi",
+  "Vélo": "Vélib/Vélos en libre-service",
+  // "À pied" intentionally dropped
+});
+
+const normalizeToAuthPayment = (arr) => normalizeAuthList(arr, paymentOptions, {
+  "Carte bancaire": "Cartes bancaires",
+  "Chèque": "Chèques",
+  "Virement": "Virements",
+  // "Assurance maladie" intentionally not mapped; filtered out
+});
 
 const OrganizationProfile = () => {
   const navigate = useNavigate();
@@ -110,7 +182,6 @@ const OrganizationProfile = () => {
     try {
       const response = await api.get('/user/profile');
       const userData = response.data;
-      console.log('Organization profile data:', userData);
       setProfile(userData);
       try { setUserId(userData?.id || userData?.profile?.id || null); } catch (_) {}
       
@@ -126,7 +197,7 @@ const OrganizationProfile = () => {
       
       // Initialize form data based on organization type
       const profileData = userData.profile || {};
-      console.log('Profile data:', profileData);
+      
       
       // Build imgs array robustly once so we can feed both the form and the slot editor
       const imgsVal = (() => {
@@ -139,6 +210,27 @@ const OrganizationProfile = () => {
         return [];
       })();
 
+      // Normalize AUTH-aligned arrays for transport and payment
+      let moyensPaiementRaw = [];
+      try {
+        if (userData.profile?.moyens_paiement) {
+          moyensPaiementRaw = typeof userData.profile.moyens_paiement === 'string'
+            ? JSON.parse(userData.profile.moyens_paiement)
+            : (Array.isArray(userData.profile.moyens_paiement) ? userData.profile.moyens_paiement : []);
+        }
+      } catch (_) { moyensPaiementRaw = []; }
+
+      let moyensTransportRaw = [];
+      try {
+        if (userData.profile?.moyens_transport) {
+          moyensTransportRaw = typeof userData.profile.moyens_transport === 'string'
+            ? JSON.parse(userData.profile.moyens_transport)
+            : (Array.isArray(userData.profile.moyens_transport) ? userData.profile.moyens_transport : []);
+        }
+      } catch (_) { moyensTransportRaw = []; }
+
+      const orgTypeGuess = String(userData?.profile?.type || userData?.role?.name || (typeof userData?.role === 'string' ? userData.role : '') || '').toLowerCase();
+
       setFormData({
         name: userData.name || '',
         email: userData.email || '',
@@ -148,7 +240,10 @@ const OrganizationProfile = () => {
         horaire_start: profileData.horaire_start || '08:00',
         horaire_end: profileData.horaire_end || '18:00',
         services: servicesData,
-        services_description: profileData.services_description || '',
+        services_description: orgTypeGuess === 'clinique'
+          ? (profileData.clinic_services_description || profileData.services_description || '')
+          : (profileData.services_description || ''),
+        clinic_services_description: profileData.clinic_services_description || profileData.services_description || '',
         additional_info: profileData.additional_info || '',
         informations_pratiques: profileData.informations_pratiques || '',
         contact_urgence: profileData.contact_urgence || '',
@@ -172,24 +267,18 @@ const OrganizationProfile = () => {
         guard_end_date: profileData.guard_end_date || '',
         imgs: imgsVal,
         // Parse array fields
-        moyens_paiement: profileData.moyens_paiement ? 
-          (typeof profileData.moyens_paiement === 'string' ? 
-            JSON.parse(profileData.moyens_paiement) : profileData.moyens_paiement) : [],
-        moyens_transport: profileData.moyens_transport ? 
-          (typeof profileData.moyens_transport === 'string' ? 
-            JSON.parse(profileData.moyens_transport) : profileData.moyens_transport) : [],
-        jours_disponibles: profileData.jours_disponibles ? 
-          (typeof profileData.jours_disponibles === 'string' ? 
-            JSON.parse(profileData.jours_disponibles) : profileData.jours_disponibles) : []
+        moyens_paiement: normalizeToAuthPayment(moyensPaiementRaw),
+        moyens_transport: normalizeToAuthTransport(moyensTransportRaw),
+        jours_disponibles: normalizeDays(
+          profileData.jours_disponibles ?
+            (typeof profileData.jours_disponibles === 'string'
+              ? (() => { try { return JSON.parse(profileData.jours_disponibles); } catch (_) { return []; } })()
+              : profileData.jours_disponibles)
+            : []
+        )
       });
       
-      console.log('Form data initialized:', {
-        name: userData.name,
-        email: userData.email,
-        phone: userData.phone,
-        nom_etablissement: profileData.nom_etablissement || userData.name,
-        gerant_name: profileData.gerant_name || userData.name
-      });
+      
 
       // Initialize 6 editable gallery slots (keep order)
       try {
@@ -246,6 +335,23 @@ const OrganizationProfile = () => {
           services: [...currentServices, service]
         };
       }
+    });
+  };
+
+  // Generic array toggle for AUTH-aligned multi-select fields
+  const handleArrayToggle = (key, value) => {
+    setFormData(prev => {
+      const current = Array.isArray(prev[key]) ? prev[key] : [];
+      let next = current.includes(value)
+        ? current.filter(v => v !== value)
+        : [...current, value];
+
+      // Normalize to AUTH lists and dedupe
+      if (key === 'moyens_transport') next = normalizeToAuthTransport(next);
+      if (key === 'moyens_paiement') next = normalizeToAuthPayment(next);
+      if (key === 'jours_disponibles') next = normalizeDays(next);
+
+      return { ...prev, [key]: next };
     });
   };
 
@@ -417,6 +523,11 @@ const OrganizationProfile = () => {
           return; // handled separately below when uploading files
         }
 
+        // We'll handle clinic_services_description explicitly for clinics
+        if (key === 'clinic_services_description') {
+          return;
+        }
+
         if (key === 'services') {
           formDataToSend.append('services', JSON.stringify(formData[key] || []));
           return;
@@ -428,12 +539,15 @@ const OrganizationProfile = () => {
         }
 
         if (Array.isArray(formData[key])) {
-          // Only append known non-file arrays as discrete entries
+          // Only append known non-file arrays; send as a single JSON string for robustness
           const allowArrays = ['moyens_paiement','moyens_transport','jours_disponibles'];
           if (allowArrays.includes(key)) {
-            formData[key].forEach((item, index) => {
-              formDataToSend.append(`${key}[${index}]`, item);
-            });
+            let normalized = formData[key];
+            if (key === 'moyens_paiement') normalized = normalizeToAuthPayment(normalized);
+            if (key === 'moyens_transport') normalized = normalizeToAuthTransport(normalized);
+            if (key === 'jours_disponibles') normalized = normalizeDays(normalized);
+            const unique = Array.from(new Set(normalized));
+            formDataToSend.append(key, JSON.stringify(unique));
           }
           return;
         }
@@ -480,16 +594,35 @@ const OrganizationProfile = () => {
         }
       }
 
-      // Build gallery from 6 editable slots
+      // For clinics, always send clinic_services_description equal to the edited services_description
+      try {
+        const orgType = (profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '') || '').toLowerCase();
+        if (orgType === 'clinique') {
+          const sd = (formData.services_description ?? '').toString().trim();
+          if (sd.length > 0) {
+            if (typeof formDataToSend.set === 'function') {
+              formDataToSend.set('clinic_services_description', sd);
+            } else {
+              formDataToSend.append('clinic_services_description', sd);
+            }
+          } else {
+            // allow clearing if empty
+            if (typeof formDataToSend.set === 'function') {
+              formDataToSend.set('clinic_services_description', '');
+            } else {
+              formDataToSend.append('clinic_services_description', '');
+            }
+          }
+        }
+      } catch (_) {}
+
+      // Build gallery from 6 editable slots. Preserve existing gallery unless explicit changes are made.
       try {
         const slots = Array.isArray(gallerySlots) ? gallerySlots.slice(0, 6) : [];
         const hasAny = slots.some(s => s && (s.file || s.existingPath));
-        if (!hasAny) {
-          // Explicitly clear all images
-          formDataToSend.append('clear_imgs', '1');
-        } else {
+        if (hasAny) {
           slots.forEach((slot, idx) => {
-            if (!slot) return; // empty slot => delete at this position
+            if (!slot) return; // empty slot => do not send a directive; server retains existing for that index
             if (slot.file) {
               formDataToSend.append(`imgs[${idx}]`, slot.file);
             } else if (slot.existingPath) {
@@ -499,15 +632,38 @@ const OrganizationProfile = () => {
         }
       } catch (_) {}
 
-      await api.post('/user/profile/update', formDataToSend, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
+      const endpoint = userId ? `/organizations/${userId}` : '/user/profile/update';
+      // For organizations, use POST with _method=PUT for best compatibility with multipart/form-data
+      if (userId) {
+        try { formDataToSend.append('_method', 'PUT'); } catch (_) {}
+      }
+      let ok = false;
+      try {
+        await api.post(endpoint, formDataToSend, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        ok = true;
+      } catch (primaryErr) {
+        // Single fallback: try unified user profile update route with same form data (without _method)
+        try {
+          const fdForUser = new FormData();
+          for (const [k, v] of formDataToSend.entries()) {
+            if (k === '_method') continue;
+            fdForUser.append(k, v);
+          }
+          await api.post('/user/profile/update', fdForUser, { headers: { 'Content-Type': 'multipart/form-data' } });
+          ok = true;
+        } catch (fallbackErr) {
+          throw primaryErr;
         }
-      });
+      }
 
-      toast.success('Profil mis à jour avec succès!');
-      setEditMode(false);
-      fetchProfile(); // Refresh data
+      if (ok) {
+        await fetchProfile();
+        toast.success('Profil mis à jour avec succès!');
+        setEditMode(false);
+        return;
+      }
     } catch (error) {
       console.error('Error updating profile:', error);
       toast.error('Erreur lors de la mise à jour du profil');
@@ -1265,6 +1421,120 @@ const OrganizationProfile = () => {
               </div>
             </div>
 
+            {/* Jours disponibles */}
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Jours disponibles</h2>
+              {editMode ? (
+                <div className="flex flex-wrap gap-2">
+                  {daysOfWeek.map((d) => {
+                    const active = (formData.jours_disponibles || []).includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleArrayToggle('jours_disponibles', d)}
+                        className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                          active
+                            ? 'bg-indigo-100 text-indigo-700 border-indigo-300'
+                            : 'bg-gray-50 text-gray-700 border-gray-300 hover:shadow-sm'
+                        }`}
+                        title={active ? 'Retirer' : 'Ajouter'}
+                      >
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {(formData.jours_disponibles || []).map((d, i) => (
+                    <span key={`${d}-${i}`} className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-sm border border-indigo-200">
+                      {d}
+                    </span>
+                  ))}
+                  {(Array.isArray(formData.jours_disponibles) && formData.jours_disponibles.length === 0) && (
+                    <p className="text-gray-600">Non renseigné</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Moyens de transport */}
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Moyens de transport</h2>
+              {editMode ? (
+                <div className="flex flex-wrap gap-2">
+                  {transportOptions.map((t) => {
+                    const active = (formData.moyens_transport || []).includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => handleArrayToggle('moyens_transport', t)}
+                        className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                          active
+                            ? 'bg-blue-100 text-blue-700 border-blue-300'
+                            : 'bg-gray-50 text-gray-700 border-gray-300 hover:shadow-sm'
+                        }`}
+                        title={active ? 'Retirer' : 'Ajouter'}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {(formData.moyens_transport || []).map((t, i) => (
+                    <span key={`${t}-${i}`} className="px-3 py-1 rounded-full bg-green-100 text-green-800 text-sm border border-green-200">
+                      {t}
+                    </span>
+                  ))}
+                  {(Array.isArray(formData.moyens_transport) && formData.moyens_transport.length === 0) && (
+                    <p className="text-gray-600">Non renseigné</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Moyens de paiement */}
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Moyens de paiement</h2>
+              {editMode ? (
+                <div className="flex flex-wrap gap-2">
+                  {paymentOptions.map((p) => {
+                    const active = (formData.moyens_paiement || []).includes(p);
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => handleArrayToggle('moyens_paiement', p)}
+                        className={`px-3 py-2 rounded-full text-sm border transition-all ${
+                          active
+                            ? 'bg-indigo-100 text-indigo-700 border-indigo-300'
+                            : 'bg-gray-50 text-gray-700 border-gray-300 hover:shadow-sm'
+                        }`}
+                        title={active ? 'Retirer' : 'Ajouter'}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {(formData.moyens_paiement || []).map((p, i) => (
+                    <span key={`${p}-${i}`} className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-sm border border-indigo-200">
+                      {p}
+                    </span>
+                  ))}
+                  {(Array.isArray(formData.moyens_paiement) && formData.moyens_paiement.length === 0) && (
+                    <p className="text-gray-600">Non renseigné</p>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Descriptions - Simplified */}
             <div className="bg-white rounded-2xl shadow-lg p-6">
               <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
@@ -1274,9 +1544,29 @@ const OrganizationProfile = () => {
 
               <div className="space-y-4">
 
+                {/* Description */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Description des services
+                    Description
+                  </label>
+                  {editMode ? (
+                    <textarea
+                      value={formData.description || ''}
+                      onChange={(e) => handleInputChange('description', e.target.value)}
+                      rows={3}
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                      placeholder="Décrivez brièvement votre établissement (objectifs, spécialités, équipe, équipements...)"
+                    />
+                  ) : (
+                    <p className="text-gray-600">{formData.description || 'Non renseigné'}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    {(
+                      (profile?.profile?.type || profile?.role?.name || (typeof profile?.role === 'string' ? profile.role : '') || '').toLowerCase() === 'clinique'
+                    ) ? 'Services de la clinique' : 'Description des services'}
                   </label>
                   {editMode ? (
                     <textarea

@@ -29,6 +29,38 @@ import AppointmentBooking from './AppointmentBooking';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
 
+// Normalize transport list to AUTH options for display
+const authTransportOptions = [
+  "Métro",
+  "Bus",
+  "Tramway",
+  "Parking public",
+  "Parking privé",
+  "Station de taxi",
+  "Vélib/Vélos en libre-service",
+];
+
+const normalizeTransportList = (arr) => {
+  try {
+    const map = {
+      "Parking disponible": "Parking public",
+      "Parking": "Parking public",
+      "Taxi": "Station de taxi",
+      "Vélo": "Vélib/Vélos en libre-service",
+      // "À pied" intentionally dropped
+    };
+    const src = Array.isArray(arr) ? arr : [];
+    const mapped = src.map((s) => {
+      const v = String(s || '').trim();
+      return Object.prototype.hasOwnProperty.call(map, v) ? map[v] : v;
+    });
+    const filtered = mapped.filter((v) => authTransportOptions.includes(v));
+    return Array.from(new Set(filtered));
+  } catch (_) {
+    return [];
+  }
+};
+
 // Resolve backend storage/image URLs to absolute URLs (robust handling for org/pharmacy images)
 const resolveImageUrl = (path) => {
   if (!path) return '';
@@ -828,7 +860,6 @@ const DoctorProfile = () => {
           <section className="bg-gradient-to-br from-white to-green-50 rounded-xl shadow-lg border border-green-100 p-8">
             <div className="flex items-center mb-6">
               <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center mr-4">
-                <FaBus className="w-6 h-6 text-white" />
               </div>
               <h2 className="text-xl font-bold text-gray-900">Moyens de transport</h2>
             </div>
@@ -842,205 +873,194 @@ const DoctorProfile = () => {
                   } else if (Array.isArray(transportData)) {
                     transports = transportData;
                   }
+                  transports = normalizeTransportList(transports);
+                  return transports.filter(t => !['Parking disponible', 'Vélo', 'À pied'].includes(t)).map((t, idx) => (
+                    <div key={idx} className="bg-white rounded-lg p-4 border-l-4 border-green-500">
+                      <span className="text-gray-800 font-medium">{t}</span>
+                    </div>
+                  ));
                 } catch (e) {
                   transports = [];
                 }
                 
-                return transports.map((transport, index) => (
-                  <div key={index} className="bg-white rounded-lg p-4 border-l-4 border-green-500">
-                    <span className="text-gray-800 font-medium">{transport}</span>
+                return transports.length > 0 ? transports.filter(t => !['Parking disponible', 'Vélo', 'À pied'].includes(t)).map((t, idx) => (
+                  <div key={idx} className="bg-white rounded-lg p-4 border-l-4 border-green-500">
+                    <span className="text-gray-800 font-medium">{t}</span>
                   </div>
-                ));
+                )) : (
+                  <div className="bg-white rounded-lg p-8 text-center border-l-4 border-gray-300">
+                    <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <FaBus className="w-6 h-6 text-gray-400" />
+                    </div>
+                    <p className="text-gray-500">Aucun moyen de transport disponible</p>
+                  </div>
+                );
               })()}
             </div>
           </section>
         )}
-
-        {/* Informations pratiques */}
-        {(profile?.informations_pratiques || doctor?.informations_pratiques) && (
-          <section className="bg-gradient-to-br from-white to-orange-50 rounded-xl shadow-lg border border-orange-100 p-8">
-            <div className="flex items-center mb-6">
-              <div className="w-12 h-12 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center mr-4">
-                <FaInfoCircle className="w-6 h-6 text-white" />
-              </div>
-              <h2 className="text-xl font-bold text-gray-900">Informations pratiques</h2>
-            </div>
-            <div className="bg-white rounded-lg p-6 border-l-4 border-orange-500">
-              <p className="text-gray-700 leading-relaxed">{profile?.informations_pratiques || doctor?.informations_pratiques}</p>
-            </div>
-          </section>
-        )}
-
-        {/* Horaires et disponibilité */}
-        <section className="bg-gradient-to-br from-white to-teal-50 rounded-xl shadow-lg border border-teal-100 p-8 hover:shadow-xl transition-all duration-300">
-          <div className="flex items-center mb-6">
-            <div className="w-12 h-12 bg-gradient-to-br from-teal-500 to-teal-600 rounded-xl flex items-center justify-center mr-4">
-              <FaClock className="w-6 h-6 text-white" />
-            </div>
-            <h2 className="text-xl font-bold text-gray-900">Horaires et coordonnées</h2>
-          </div>
-          <div className="space-y-6">
-            {/* Horaires d'ouverture */}
-            <div className="bg-white rounded-lg p-6 border-l-4 border-teal-500">
-              <h3 className="text-lg font-semibold text-teal-700 mb-4">Horaires d'ouverture</h3>
-              {(profile?.jours_disponibles || doctor?.jours_disponibles || profile?.horaire_start || doctor?.horaire_start) ? (
-                <div className="space-y-2">
-                  {(() => {
-                    let jours = [];
-                    try {
-                      const joursData = profile?.jours_disponibles || doctor?.jours_disponibles;
-                      if (typeof joursData === 'string') {
-                        jours = JSON.parse(joursData);
-                      } else if (Array.isArray(joursData)) {
-                        jours = joursData;
-                      }
-                    } catch (e) {
-                      jours = [];
-                    }
-                    
-                    const joursSemaine = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-                    const horaireStart = profile?.horaire_start || doctor?.horaire_start;
-                    const horaireEnd = profile?.horaire_end || doctor?.horaire_end;
-                    
-                    return joursSemaine.map(jour => (
-                      <div key={jour} className="flex justify-between items-center py-2 border-b border-gray-100 last:border-b-0">
-                        <span className="font-medium text-gray-700">{jour} :</span>
-                        <span className="text-gray-600">
-                          {jours.length > 0 ? (
-                            jours.includes(jour) ? 
-                              (horaireStart && horaireEnd ? 
-                                `${horaireStart} - ${horaireEnd}` : 
-                                "Consultations sur rendez-vous"
-                              ) : 
-                              "Fermé"
-                          ) : (
-                            horaireStart && horaireEnd ? 
-                              `${horaireStart} - ${horaireEnd}` : 
-                              "Consultations sur rendez-vous"
-                          )}
-                        </span>
-                      </div>
-                    ));
-                  })()}
-                </div>
-              ) : (
-                <p className="text-gray-600">Horaires non spécifiés - Consultations sur rendez-vous uniquement</p>
-              )}
-            </div>
-
-            {/* Contact d'urgence */}
-            {profile?.contact_urgence && (
-              <div className="bg-white rounded-lg p-6 border-l-4 border-red-500">
-                <h3 className="text-lg font-semibold text-red-700 mb-2">Contact d'urgence</h3>
-                <p className="text-gray-700">{profile.contact_urgence}</p>
-              </div>
-            )}
-
-            {/* Coordonnées */}
-            <div className="bg-white rounded-lg p-6 border-l-4 border-blue-500">
-              <h3 className="text-lg font-semibold text-blue-700 mb-4">Coordonnées</h3>
-              <div className="space-y-2">
-                {(profile?.phone || user?.phone) && (
-                  <div className="flex items-center">
-                    <FaPhoneAlt className="w-4 h-4 text-blue-600 mr-3" />
-                    <span className="text-gray-700 font-medium">{profile?.phone || user?.phone}</span>
-                  </div>
-                )}
-                {user?.email && (
-                  <div className="flex items-center">
-                    <MdEmail className="w-4 h-4 text-blue-600 mr-3" />
-                    <span className="text-gray-700">{user.email}</span>
-                  </div>
-                )}
-                {profile?.adresse && (
-                  <div className="flex items-start">
-                    <MdLocationOn className="w-4 h-4 text-blue-600 mr-3 mt-1" />
-                    <span className="text-gray-700">{profile.adresse}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* FAQ Section */}
-        <section className="bg-gradient-to-br from-white to-indigo-50 rounded-xl shadow-lg border border-indigo-100 p-8">
-          <div className="flex items-center mb-6">
-            <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl flex items-center justify-center mr-4">
-              <FaInfoCircle className="w-6 h-6 text-white" />
-            </div>
-            <h2 className="text-xl font-bold text-gray-900">Questions fréquentes</h2>
-          </div>
-          <div className="space-y-4">
-            <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
-              <h3 className="font-semibold text-gray-900 mb-2">Comment prendre rendez-vous ?</h3>
-              <p className="text-gray-700">
-                {profile?.rdv_patients_suivis_uniquement ? 
-                  "Les rendez-vous en ligne sont réservés aux patients déjà suivis. Contactez directement le cabinet pour un premier rendez-vous." :
-                  "Vous pouvez prendre rendez-vous directement en ligne via notre plateforme ou contacter le cabinet par téléphone."
-                }
-              </p>
-            </div>
-            
-            <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
-              <h3 className="font-semibold text-gray-900 mb-2">Quels sont les moyens de paiement acceptés ?</h3>
-              <p className="text-gray-700">
-                {profile?.moyens_paiement ? 
-                  (() => {
-                    try {
-                      const moyens = typeof profile.moyens_paiement === 'string' ? 
-                        JSON.parse(profile.moyens_paiement) : profile.moyens_paiement;
-                      return moyens.join(', ');
-                    } catch (e) {
-                      return "Informations non disponibles";
-                    }
-                  })() :
-                  "Veuillez contacter le cabinet pour connaître les moyens de paiement acceptés."
-                }
-              </p>
-            </div>
-
-            <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
-              <h3 className="font-semibold text-gray-900 mb-2">Comment accéder au cabinet ?</h3>
-              <p className="text-gray-700">
-                {profile?.moyens_transport ? 
-                  (() => {
-                    try {
-                      const transports = typeof profile.moyens_transport === 'string' ? 
-                        JSON.parse(profile.moyens_transport) : profile.moyens_transport;
-                      return `Moyens de transport disponibles : ${transports.join(', ')}.`;
-                    } catch (e) {
-                      return "";
-                    }
-                  })() : ""
-                }
-                {profile?.informations_pratiques && ` ${profile.informations_pratiques}`}
-                {(!profile?.moyens_transport && !profile?.informations_pratiques) && 
-                  "Contactez le cabinet pour obtenir des informations d'accès détaillées."
-                }
-              </p>
-            </div>
-
-            {profile?.contact_urgence && (
-              <div className="bg-white rounded-lg p-6 border-l-4 border-red-500">
-                <h3 className="font-semibold text-gray-900 mb-2">En cas d'urgence ?</h3>
-                <p className="text-gray-700">{profile.contact_urgence}</p>
-              </div>
-            )}
-          </div>
-        </section>
       </div>
 
-    {/* Appointment Booking Modal */}
-    {bookingDialog.isOpen && (
-      <AppointmentBooking
-        isOpen={bookingDialog.isOpen}
-        onClose={() => setBookingDialog({ isOpen: false })}
-        doctorName={doctor?.name}
-        doctorId={doctor?.id}
-        specialty={profile?.specialty}
-      />
-    )}
+      {/* Horaires et disponibilité */}
+      <section className="bg-gradient-to-br from-white to-teal-50 rounded-xl shadow-lg border border-teal-100 p-8 hover:shadow-xl transition-all duration-300">
+        <div className="flex items-center mb-6">
+          <div className="w-12 h-12 bg-gradient-to-br from-teal-500 to-teal-600 rounded-xl flex items-center justify-center mr-4">
+            <FaClock className="w-6 h-6 text-white" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-900">Horaires et coordonnées</h2>
+        </div>
+        <div className="space-y-6">
+          {/* Horaires d'ouverture */}
+          <div className="bg-white rounded-lg p-6 border-l-4 border-teal-500">
+            <h3 className="text-lg font-semibold text-teal-700 mb-4">Horaires d'ouverture</h3>
+            {(profile?.jours_disponibles || doctor?.jours_disponibles || profile?.horaire_start || doctor?.horaire_start) ? (
+              <div className="space-y-2">
+                {(() => {
+                  let jours = [];
+                  try {
+                    const joursData = profile?.jours_disponibles || doctor?.jours_disponibles;
+                    if (typeof joursData === 'string') {
+                      jours = JSON.parse(joursData);
+                    } else if (Array.isArray(joursData)) {
+                      jours = joursData;
+                    }
+                  } catch (e) {
+                    jours = [];
+                  }
+                  const joursSemaine = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+                  const horaireStart = profile?.horaire_start || doctor?.horaire_start;
+                  const horaireEnd = profile?.horaire_end || doctor?.horaire_end;
+                  return joursSemaine.map((jour) => (
+                    <div key={jour} className="flex justify-between items-center py-2 border-b border-gray-100 last:border-b-0">
+                      <span className="font-medium text-gray-700">{jour} :</span>
+                      <span className="text-gray-600">
+                        {jours.length > 0 ? (
+                          jours.includes(jour) ? (
+                            horaireStart && horaireEnd ? `${horaireStart} - ${horaireEnd}` : "Consultations sur rendez-vous"
+                          ) : (
+                            "Fermé"
+                          )
+                        ) : (
+                          horaireStart && horaireEnd ? `${horaireStart} - ${horaireEnd}` : "Consultations sur rendez-vous"
+                        )}
+                      </span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            ) : (
+              <p className="text-gray-600">Horaires non spécifiés - Consultations sur rendez-vous uniquement</p>
+            )}
+          </div>
+
+          {/* Contact d'urgence */}
+          {profile?.contact_urgence && (
+            <div className="bg-white rounded-lg p-6 border-l-4 border-red-500">
+              <h3 className="text-lg font-semibold text-red-700 mb-2">Contact d'urgence</h3>
+              <p className="text-gray-700">{profile.contact_urgence}</p>
+            </div>
+          )}
+
+          {/* Coordonnées */}
+          <div className="bg-white rounded-lg p-6 border-l-4 border-blue-500">
+            <h3 className="text-lg font-semibold text-blue-700 mb-4">Coordonnées</h3>
+            <div className="space-y-2">
+              {(doctor?.phone || profile?.phone) && (
+                <div className="flex items-center">
+                  <FaPhoneAlt className="w-4 h-4 text-blue-600 mr-3" />
+                  <span className="text-gray-700 font-medium">{doctor?.phone || profile?.phone}</span>
+                </div>
+              )}
+              {(doctor?.email || profile?.email) && (
+                <div className="flex items-center">
+                  <MdEmail className="w-4 h-4 text-blue-600 mr-3" />
+                  <span className="text-gray-700">{doctor?.email || profile?.email}</span>
+                </div>
+              )}
+              {profile?.adresse && (
+                <div className="flex items-start">
+                  <MdLocationOn className="w-4 h-4 text-blue-600 mr-3 mt-1" />
+                  <span className="text-gray-700">{profile.adresse}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section className="bg-gradient-to-br from-white to-indigo-50 rounded-xl shadow-lg border border-indigo-100 p-8">
+        <div className="flex items-center mb-6">
+          <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl flex items-center justify-center mr-4">
+            <FaInfoCircle className="w-6 h-6 text-white" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-900">Questions fréquentes</h2>
+        </div>
+        <div className="space-y-4">
+          <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
+            <h3 className="font-semibold text-gray-900 mb-2">Comment prendre rendez-vous ?</h3>
+            <p className="text-gray-700">
+              {profile?.rdv_patients_suivis_uniquement
+                ? "Les rendez-vous en ligne sont réservés aux patients déjà suivis. Contactez directement le cabinet pour un premier rendez-vous."
+                : "Vous pouvez prendre rendez-vous directement en ligne via notre plateforme ou contacter le cabinet par téléphone."}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
+            <h3 className="font-semibold text-gray-900 mb-2">Quels sont les moyens de paiement acceptés ?</h3>
+            <p className="text-gray-700">
+              {profile?.moyens_paiement
+                ? (() => {
+                    try {
+                      const moyens = typeof profile.moyens_paiement === 'string' ? JSON.parse(profile.moyens_paiement) : profile.moyens_paiement;
+                      return Array.isArray(moyens) ? moyens.join(', ') : String(moyens);
+                    } catch (e) {
+                      return 'Informations non disponibles';
+                    }
+                  })()
+                : "Veuillez contacter le cabinet pour connaître les moyens de paiement acceptés."}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-lg p-6 border-l-4 border-indigo-500">
+            <h3 className="font-semibold text-gray-900 mb-2">Comment accéder au cabinet ?</h3>
+            <p className="text-gray-700">
+              {profile?.moyens_transport
+                ? (() => {
+                    try {
+                      const raw = typeof profile.moyens_transport === 'string' ? JSON.parse(profile.moyens_transport) : profile.moyens_transport;
+                      const transports = normalizeTransportList(raw);
+                      return transports.length ? `Moyens de transport disponibles : ${transports.join(', ')}.` : '';
+                    } catch (e) {
+                      return '';
+                    }
+                  })()
+                : ''}
+              {profile?.informations_pratiques && ` ${profile.informations_pratiques}`}
+              {!profile?.moyens_transport && !profile?.informations_pratiques &&
+                "Contactez le cabinet pour obtenir des informations d'accès détaillées."}
+            </p>
+          </div>
+
+          {profile?.contact_urgence && (
+            <div className="bg-white rounded-lg p-6 border-l-4 border-red-500">
+              <h3 className="font-semibold text-gray-900 mb-2">En cas d'urgence ?</h3>
+              <p className="text-gray-700">{profile.contact_urgence}</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Appointment Booking Modal */}
+      {bookingDialog.isOpen && (
+        <AppointmentBooking
+          isOpen={bookingDialog.isOpen}
+          onClose={() => setBookingDialog({ isOpen: false })}
+          doctorName={doctor?.name}
+          doctorId={doctor?.id}
+          specialty={profile?.specialty}
+        />
+      )}
     </div>
   );
 };

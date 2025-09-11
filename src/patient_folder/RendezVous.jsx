@@ -50,24 +50,38 @@ const RendezVous = () => {
   }, [searchParams]);
 
   useEffect(() => {
-    // Resolve slug to professional ID from localStorage
-    const resolveSlugToId = () => {
+    // Resolve slug to user ID via backend universal slug endpoint
+    const resolveSlugToId = async () => {
       if (!doctorSlug) return;
-      
-      const storedProfileData = localStorage.getItem(`profile_${doctorSlug}`);
-      if (storedProfileData) {
-        try {
-          const data = JSON.parse(storedProfileData);
-          console.log('📦 Resolved slug to ID:', doctorSlug, '->', data.id);
-          setDoctorId(data.id);
-        } catch (error) {
-          console.error('Error parsing stored profile data:', error);
-          navigate(-1);
+      try {
+        const safe = encodeURIComponent(doctorSlug);
+        const resp = await api.get(`/profiles/slug/${safe}`);
+        const payload = resp?.data?.data ?? resp?.data;
+        if (payload && payload.id) {
+          setDoctorId(payload.id);
+          return;
         }
-      } else {
-        console.error('No profile data found for slug:', doctorSlug);
-        navigate(-1);
+      } catch (e) {
+        // fall through to specific org slug endpoints as a last resort
       }
+      try {
+        const resp2 = await api.get(`/pharmacies/slug/${encodeURIComponent(doctorSlug)}`);
+        const payload2 = resp2?.data?.data ?? resp2?.data;
+        if (payload2 && payload2.id) {
+          setDoctorId(payload2.id);
+          return;
+        }
+      } catch (_) {}
+      try {
+        const resp3 = await api.get(`/parapharmacies/slug/${encodeURIComponent(doctorSlug)}`);
+        const payload3 = resp3?.data?.data ?? resp3?.data;
+        if (payload3 && payload3.id) {
+          setDoctorId(payload3.id);
+          return;
+        }
+      } catch (_) {}
+      console.error('Unable to resolve slug to user ID:', doctorSlug);
+      navigate(-1);
     };
 
     resolveSlugToId();

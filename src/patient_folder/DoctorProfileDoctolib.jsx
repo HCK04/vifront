@@ -34,6 +34,13 @@ const resolveImageUrl = (path) => {
   const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
   const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
   let p = path.startsWith('/') ? path : `/${path}`;
+  // Map any 'public/' segments to '/storage/'
+  if (/^\/public\//i.test(p)) {
+    p = `/storage/${p.replace(/^\/public\//i, '')}`;
+  }
+  if (/^\/storage\/public\//i.test(p)) {
+    p = `/storage/${p.replace(/^\/storage\/public\//i, '')}`;
+  }
   if (!p.startsWith('/storage/')) {
     const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
     if (needsStoragePrefix) {
@@ -41,6 +48,21 @@ const resolveImageUrl = (path) => {
     }
   }
   return `${origin}${p}`;
+};
+
+// Clean label for display: strip wrapping quotes and unescape common sequences
+const cleanLabel = (v) => {
+  try {
+    if (v == null) return '';
+    let s = String(v);
+    // Remove wrapping quotes
+    s = s.replace(/^"([\s\S]*)"$/g, '$1');
+    // Unescape quotes and backslashes
+    s = s.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    return s.trim();
+  } catch (_) {
+    return String(v || '').trim();
+  }
 };
 
 // Choose the best available profile picture (single path or first from arrays)
@@ -60,6 +82,7 @@ const pickProfileImage = (data) => {
     }
     return '';
   };
+
   const candidates = [
     data.profile_image,
     data.etablissement_image,
@@ -67,6 +90,7 @@ const pickProfileImage = (data) => {
     data.logo,
     data.avatar,
     data.photo,
+    data.carte_professionnelle,
     firstFromArrayish(data.imgs),
     firstFromArrayish(data.gallery),
   ].map((x) => (typeof x === 'string' ? x.trim() : x)).filter(Boolean);
@@ -95,101 +119,30 @@ const DoctorProfile = () => {
     const fetchDoctor = async () => {
       setLoading(true);
       try {
-        // Extract ID from localStorage or URL state
-        let profileId = null;
-        let storedProfileData = null;
-        if (nameSlug) {
-          try { storedProfileData = localStorage.getItem(`profile_${nameSlug}`); } catch (_) {}
-          if (storedProfileData) {
-            try {
-              const data = JSON.parse(storedProfileData);
-              profileId = data?.id || null;
-            } catch (_) {}
-          }
-        }
-        // Fallback: last stored public profile id
-        if (!profileId) {
-          try {
-            const lastId = localStorage.getItem('last_public_profile_id');
-            if (lastId) profileId = lastId;
-          } catch (_) {}
-        }
-        // Fallback: scan any profile_* key
-        if (!profileId) {
-          try {
-            for (let i = 0; i < localStorage.length; i++) {
-              const k = localStorage.key(i);
-              if (k && k.startsWith('profile_')) {
-                const v = localStorage.getItem(k);
-                if (!v) continue;
-                try { const d = JSON.parse(v); if (d?.id) { profileId = d.id; break; } } catch (_) {}
-              }
-            }
-          } catch (_) {}
-        }
-        // Fallback: read id from query string if not in localStorage
-        if (!profileId) {
-          try {
-            const qs = new URLSearchParams(location.search);
-            const idParam = qs.get('id');
-            if (idParam) profileId = idParam;
-          } catch (_) {}
-        }
-        
-        if (!profileId) {
-          console.error('No profile ID found for slug:', nameSlug);
-          setDoctor(null);
-          setLoading(false);
-          return;
-        }
-        
-        // Try different endpoints based on profile type
+        // Slug-only fetching using universal resolver, then specific fallbacks
+        const safeSlug = encodeURIComponent(nameSlug || '');
+        const endpoints = [
+          `/profiles/slug/${safeSlug}`,
+          `/pharmacies/slug/${safeSlug}`,
+          `/parapharmacies/slug/${safeSlug}`,
+        ];
+
+        // Try each endpoint until one succeeds
         let response;
-        try {
-          // First try clinic endpoint for organizations
-          // removed debug logging
-          response = await api.get(`/clinics/${profileId}`);
-          // removed debug logging
-          // If clinic API returns data, use it
-          if (response.data?.success && response.data?.data) {
-            // removed debug logging
-            // removed debug logging
-            setDoctor(response.data.data);
-            return;
-          }
-        } catch (clinicError) {
-          // removed debug logging
-          // If clinic endpoint fails, try professional endpoints
+        for (const path of endpoints) {
           try {
-            response = await api.get(`/medecins/${profileId}`);
-          } catch (error) {
-            // If doctor endpoint fails, try pharmacy endpoint
-            if (error.response?.status === 404) {
-              try {
-                // removed debug logging
-                response = await api.get(`/pharmacies/${profileId}`);
-                // removed debug logging
-              } catch (pharmacyError) {
-                try {
-                  response = await api.get(`/organizations/${profileId}`);
-                  // removed debug logging
-                } catch (orgError) {
-                  // If all fail, try generic user endpoint
-                  response = await api.get(`/users/${profileId}`);
-                  // removed debug logging
-                }
-              }
-            } else {
-              throw error;
+            response = await api.get(path);
+            const payload = response?.data?.data ?? response?.data;
+            if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+              setDoctor(payload);
+              return;
             }
+          } catch (e) {
+            // continue to next endpoint
           }
-          // Prefer nested data when API wraps the payload
-          const payload = response.data?.data ?? response.data;
-          setDoctor(payload);
-          try {
-            if (payload?.id) localStorage.setItem('last_public_profile_id', String(payload.id));
-          } catch (_) {}
         }
+        // If all endpoints fail
+        setDoctor(null);
       } catch (error) {
         console.error('Error fetching doctor:', error);
         setDoctor(null);
@@ -198,7 +151,7 @@ const DoctorProfile = () => {
       }
     };
     fetchDoctor();
-  }, [nameSlug, location.search]);
+  }, [nameSlug]);
 
   // Scroll spy effect to update active section
   useEffect(() => {
@@ -246,33 +199,77 @@ const DoctorProfile = () => {
   };
 
   const profile = doctor;
+  const isPsy = (() => {
+    const t = (doctor?.type || doctor?.role || doctor?.role_name || '').toLowerCase();
+    return t === 'psychologue';
+  })();
 
   // Helper: robustly parse array fields that may be JSON strings, arrays, or comma-separated strings
   const parseArray = (value) => {
     if (value == null) return [];
-    if (Array.isArray(value)) return value.filter(Boolean);
+    if (Array.isArray(value)) return value.filter((x) => x !== null && x !== undefined && String(x).trim() !== '');
     if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (!trimmed) return [];
+      const s = value.trim();
+      if (!s) return [];
+      try { const parsed = JSON.parse(s); if (Array.isArray(parsed)) return parsed.filter(Boolean); } catch (_) {}
+      if (s.includes(',')) return s.split(',').map((x) => x.trim()).filter(Boolean);
+      return [s];
+    }
+    return [];
+  };
+
+  // Helper: even more tolerant parser (psychologue-only use) for strings like
+  // "[\"Métro\"\n\"Bus\" ...]" and for arrays of segmented JSON chunks.
+  const parseArrayLoose = (value) => {
+    if (value == null) return [];
+    if (Array.isArray(value)) {
+      const arr = value.filter((x) => x !== null && x !== undefined && String(x).trim() !== '');
+      if (arr.length && arr.every((x) => typeof x === 'string')) {
+        // Attempt to reconstruct and decode
+        try {
+          const p = JSON.parse(arr.join(','));
+          if (Array.isArray(p)) return p.filter(Boolean);
+          if (typeof p === 'string') { try { const p2 = JSON.parse(p); if (Array.isArray(p2)) return p2.filter(Boolean); } catch (_) {} }
+        } catch (_) {}
+        try {
+          let joined2 = arr.join('');
+          joined2 = joined2.trim();
+          if (joined2.startsWith('"') && joined2.endsWith('"')) joined2 = joined2.slice(1, -1);
+          const p3 = JSON.parse(joined2.replace(/\r/g, '\\r').replace(/\n/g, '\\n'));
+          if (Array.isArray(p3)) return p3.filter(Boolean);
+        } catch (_) {}
+        const m = arr.join(' ').match(/"(?:\\.|[^"\\])*"/g);
+        if (m && m.length) {
+          const items = m.map((q) => { try { const v = JSON.parse(q); return typeof v === 'string' ? v : null; } catch (_) { return q.replace(/^"|"$/g, '').replace(/\\"/g, '"'); } }).filter(Boolean);
+          if (items.length) return items;
+        }
+        return arr.map((s) => s.replace(/^\s*"+/, '').replace(/"+\s*$/, '').replace(/\\"/g, '"')).filter(Boolean);
+      }
+      return arr;
+    }
+    if (typeof value === 'string') {
+      let s = value.trim();
+      if (!s) return [];
+      try { const parsed = JSON.parse(s); if (Array.isArray(parsed)) return parsed.filter(Boolean); } catch (_) {}
       try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) return parsed.filter(Boolean);
-      } catch (e) {
-        // not JSON, fall through
+        const s2 = s.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+        const parsed2 = JSON.parse(s2);
+        if (Array.isArray(parsed2)) return parsed2.filter(Boolean);
+      } catch (_) {}
+      const m = s.match(/"(?:\\.|[^"\\])*"/g);
+      if (m && m.length) {
+        const items = m.map((q) => { try { const v = JSON.parse(q); return typeof v === 'string' ? v : null; } catch (_) { return q.replace(/^"|"$/g, '').replace(/\\"/g, '"'); } }).filter(Boolean);
+        if (items.length) return items;
       }
-      if (trimmed.includes(',')) {
-        return trimmed.split(',').map(s => s.trim()).filter(Boolean);
-      }
-      if (trimmed.startsWith('["') && trimmed.endsWith('"]')) {
-        return [trimmed.slice(2, -2)].filter(Boolean);
-      }
-      return [trimmed];
+      if (s.includes('\n')) return s.split(/\n+/).map((x) => x.replace(/^\[?\s*"?/, '').replace(/"?\s*\]?$/, '').trim()).filter(Boolean);
+      if (s.includes(';')) return s.split(';').map((x) => x.trim()).filter(Boolean);
+      if (s.includes(',')) return s.split(',').map((x) => x.trim()).filter(Boolean);
+      return [s];
     }
     return [];
   };
 
   // Day helpers
-  const dayOrder = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   const normalizeDay = (d) => {
     if (!d) return null;
     const lower = d.toString().trim().toLowerCase();
@@ -287,6 +284,7 @@ const DoctorProfile = () => {
     };
     return map[lower] || null;
   };
+  const dayOrder = ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 
   // Phone helpers
   const formatPhoneForTel = (phone) => {
@@ -478,8 +476,38 @@ const DoctorProfile = () => {
             {/* Profile Image */}
             <div className="w-32 h-32 bg-gradient-to-br from-blue-100 to-blue-200 rounded-full flex items-center justify-center flex-shrink-0 border-2 border-blue-200 overflow-hidden shadow-md ring-1 ring-blue-100">
               {(() => {
-                const imgSrc = pickProfileImage(profile) || placeholderNoImg;
+                // Choose raw candidate then resolve; keep raw for fallback
+                const firstFromArrayish = (val) => {
+                  if (!val) return '';
+                  if (Array.isArray(val)) return val.find(Boolean) || '';
+                  if (typeof val === 'string') {
+                    const s = val.trim();
+                    if (!s) return '';
+                    try { const parsed = JSON.parse(s); if (Array.isArray(parsed)) return parsed.find(Boolean) || ''; } catch (_) {}
+                    return s;
+                  }
+                  return '';
+                };
+                const rawCandidates = [
+                  // top-level
+                  profile?.profile_image,
+                  profile?.etablissement_image,
+                  profile?.clinic_image,
+                  profile?.logo,
+                  profile?.avatar,
+                  profile?.photo,
+                  firstFromArrayish(profile?.imgs),
+                  firstFromArrayish(profile?.gallery),
+                  firstFromArrayish(profile?.imgs),
+                  firstFromArrayish(profile?.gallery),
+                  // nested profile (when payload comes from /users or different serializers)
+                  profile?.profile?.profile_image,
+                  profile?.profile?.etablissement_image,
+                ].map((x) => (typeof x === 'string' ? x.trim() : x)).filter(Boolean);
+                const raw = rawCandidates[0] || '';
+                const imgSrc = raw ? resolveImageUrl(raw) : placeholderNoImg;
                 const altName = profile?.nom_clinique || profile?.nom_pharmacie || profile?.org_name || profile?.name || 'Profil';
+                const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
                 return (
                   <img
                     src={imgSrc}
@@ -489,7 +517,24 @@ const DoctorProfile = () => {
                     fetchpriority="high"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = placeholderNoImg; }}
+                    data-raw={raw}
+                    onError={(e) => {
+                      try {
+                        const attempted = e.currentTarget.getAttribute('data-fallback');
+                        if (!attempted) {
+                          const r = e.currentTarget.getAttribute('data-raw') || '';
+                          const s = String(r).replace(/\\/g, '/');
+                          if (s) {
+                            const withSlash = s.startsWith('/') ? s : `/${s}`;
+                            e.currentTarget.setAttribute('data-fallback', '1');
+                            e.currentTarget.src = `${base}${withSlash}`;
+                            return;
+                          }
+                        }
+                      } catch (_) {}
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = placeholderNoImg;
+                    }}
                   />
                 );
               })()}
@@ -656,7 +701,7 @@ const DoctorProfile = () => {
             {(doctor.org_presentation || doctor.clinic_presentation || doctor.presentation) && (
               <div className="bg-white border border-gray-200 p-6">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">Présentation</h3>
-                <p className="text-gray-700 leading-relaxed">
+                <p className="text-gray-700 leading-relaxed break-words whitespace-pre-wrap overflow-x-hidden">
                   {doctor.org_presentation || doctor.clinic_presentation || doctor.presentation}
                 </p>
               </div>
@@ -666,7 +711,7 @@ const DoctorProfile = () => {
             {doctor.description && (
               <div className="bg-white border border-gray-200 p-6">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">Description</h3>
-                <p className="text-gray-700 leading-relaxed">{doctor.description}</p>
+                <p className="text-gray-700 leading-relaxed break-words whitespace-pre-wrap overflow-x-hidden">{doctor.description}</p>
               </div>
             )}
 
@@ -674,41 +719,56 @@ const DoctorProfile = () => {
             {doctor.clinic_services_description && (
               <div className="bg-white border border-gray-200 p-6">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">Services de la clinique</h3>
-                <p className="text-gray-700 leading-relaxed">{doctor.clinic_services_description}</p>
+                <p className="text-gray-700 leading-relaxed break-words whitespace-pre-wrap overflow-x-hidden">{doctor.clinic_services_description}</p>
               </div>
             )}
             {!doctor.clinic_services_description && doctor.services_description && (
               <div className="bg-white border border-gray-200 p-6">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">Description des services</h3>
-                <p className="text-gray-700 leading-relaxed">{doctor.services_description}</p>
+                <p className="text-gray-700 leading-relaxed break-words whitespace-pre-wrap overflow-x-hidden">{doctor.services_description}</p>
               </div>
             )}
 
-            {/* Services list */}
-            {doctor.services && (
-              <div className="bg-white border border-gray-200 p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-4">Services disponibles</h3>
-                <div className="flex flex-wrap gap-3">
-                  {(() => {
-                    let services = [];
-                    try {
-                      if (typeof doctor.services === 'string') {
-                        services = JSON.parse(doctor.services);
-                      } else if (Array.isArray(doctor.services)) {
-                        services = doctor.services;
-                      }
-                    } catch (e) {
-                      services = typeof doctor.services === 'string' ? [doctor.services] : [];
-                    }
-                    return services.map((service, index) => (
+            {/* Services list (robust) */}
+            {(() => {
+              // Build from multiple possible fields and formats
+              const toArray = (val) => {
+                if (!val) return [];
+                if (Array.isArray(val)) return val.filter(Boolean);
+                if (typeof val === 'string') {
+                  const s = val.trim();
+                  if (!s) return [];
+                  try {
+                    const parsed = JSON.parse(s);
+                    return Array.isArray(parsed) ? parsed.filter(Boolean) : [s];
+                  } catch (_) {
+                    return s.includes(',') ? s.split(',').map((x) => x.trim()).filter(Boolean) : [s];
+                  }
+                }
+                return [];
+              };
+              let servicesList = toArray(doctor?.services);
+              if (servicesList.length === 0) servicesList = toArray(doctor?.profile?.services);
+              if (servicesList.length === 0) servicesList = toArray(doctor?.profile_data?.specialty);
+              if (servicesList.length === 0) servicesList = toArray(doctor?.specialite);
+              servicesList = Array.from(new Set(servicesList.map((s) => String(s).trim()).filter(Boolean)));
+
+              if (servicesList.length === 0) return null;
+              return (
+                <div className="bg-white border border-gray-200 p-6">
+                  <h3 className="text-xl font-bold text-gray-900 mb-4">Services disponibles</h3>
+                  <div className="flex flex-wrap gap-3">
+                    {servicesList.map((service, index) => (
                       <span key={index} className="bg-green-100 text-green-800 px-4 py-2 rounded-full text-sm font-medium border border-green-200">
                         {service}
                       </span>
-                    ));
-                  })()}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
+
+            {/* (Removed duplicate Galerie du cabinet block to avoid duplication with the main Galerie section) */}
 
             {/* Vacation mode info */}
             {doctor.vacation_mode === 1 && (
@@ -731,16 +791,58 @@ const DoctorProfile = () => {
 
             {/* Diplomas */}
             {(() => {
-              let diplomas = [];
-              try {
-                if (typeof profile?.diplomes === 'string') {
-                  diplomas = JSON.parse(profile.diplomes);
-                } else if (Array.isArray(profile?.diplomes)) {
-                  diplomas = profile.diplomes;
+              const parseDiplomes = (val) => {
+                if (!val) return [];
+                if (Array.isArray(val)) {
+                  // If already array of objects
+                  if (val.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return val;
+                  // Attempt reconstruct from segmented strings
+                  const strs = val.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean);
+                  if (strs.length) {
+                    const joined = strs.join(',');
+                    try {
+                      const p = JSON.parse(joined);
+                      if (Array.isArray(p)) return p;
+                      if (typeof p === 'string') { try { const p2 = JSON.parse(p); if (Array.isArray(p2)) return p2; } catch (_) {} }
+                    } catch (_) {}
+                    try {
+                      const j2 = joined.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+                      const p3 = JSON.parse(j2);
+                      if (Array.isArray(p3)) return p3;
+                      if (typeof p3 === 'string') { try { const p4 = JSON.parse(p3); if (Array.isArray(p4)) return p4; } catch (_) {} }
+                    } catch (_) {}
+                  }
+                  return val;
                 }
-              } catch (e) {
-                diplomas = [];
-              }
+                if (typeof val === 'string') {
+                  let s = val.trim();
+                  if (!s) return [];
+                  try {
+                    const p = JSON.parse(s);
+                    if (Array.isArray(p)) return p;
+                    if (typeof p === 'string') {
+                      try { const p2 = JSON.parse(p); if (Array.isArray(p2)) return p2; } catch (_) {}
+                    }
+                  } catch (_) {}
+                  // Try unescaped JSON
+                  try {
+                    const s2 = s.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+                    const p3 = JSON.parse(s2);
+                    if (Array.isArray(p3)) return p3;
+                    if (typeof p3 === 'string') { try { const p4 = JSON.parse(p3); if (Array.isArray(p4)) return p4; } catch (_) {} }
+                  } catch (_) {}
+                  return [];
+                }
+                return [];
+              };
+              const diplomas = isPsy
+                ? [
+                    ...parseDiplomes(doctor?.diplomes),
+                    ...parseDiplomes(doctor?.profile?.diplomes),
+                    ...parseDiplomes(doctor?.psychologueProfile?.diplomes),
+                    ...parseDiplomes(doctor?.profile_data?.diplomes),
+                  ]
+                : parseDiplomes(profile?.diplomes);
               if (!diplomas || diplomas.length === 0) return null;
               return (
                 <div className="bg-white border border-gray-200 p-6">
@@ -749,13 +851,20 @@ const DoctorProfile = () => {
                     Études et diplômes
                   </h3>
                   <div className="space-y-4">
-                    {diplomas.map((diplome, index) => (
-                      <div key={index} className="border-l-4 border-blue-500 pl-4">
-                        <div className="font-semibold text-gray-900">{diplome?.nom || diplome?.title}</div>
-                        <div className="text-gray-600">{diplome?.etablissement || diplome?.institution || diplome?.universite}</div>
-                        {(diplome?.annee || diplome?.year) && <div className="text-gray-500 text-sm">{diplome?.annee || diplome?.year}</div>}
-                      </div>
-                    ))}
+                    {diplomas.map((item, index) => {
+                      let diplome = item;
+                      if (typeof diplome === 'string') {
+                        try { diplome = JSON.parse(diplome); } catch (_) {}
+                      }
+                      if (!diplome || typeof diplome !== 'object') return null;
+                      return (
+                        <div key={index} className="border-l-4 border-blue-500 pl-4">
+                          <div className="font-semibold text-gray-900">{diplome?.nom || diplome?.title}</div>
+                          <div className="text-gray-600">{diplome?.etablissement || diplome?.institution || diplome?.universite}</div>
+                          {(diplome?.annee || diplome?.year) && <div className="text-gray-500 text-sm">{diplome?.annee || diplome?.year}</div>}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -763,16 +872,56 @@ const DoctorProfile = () => {
 
             {/* Experience */}
             {(() => {
-              let experiences = [];
-              try {
-                if (typeof profile?.experiences === 'string') {
-                  experiences = JSON.parse(profile.experiences);
-                } else if (Array.isArray(profile?.experiences)) {
-                  experiences = profile.experiences;
+              const parseExperiences = (val) => {
+                if (!val) return [];
+                if (Array.isArray(val)) {
+                  if (val.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return val;
+                  const strs = val.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean);
+                  if (strs.length) {
+                    const joined = strs.join(',');
+                    try {
+                      const p = JSON.parse(joined);
+                      if (Array.isArray(p)) return p;
+                      if (typeof p === 'string') { try { const p2 = JSON.parse(p); if (Array.isArray(p2)) return p2; } catch (_) {} }
+                    } catch (_) {}
+                    try {
+                      const j2 = joined.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+                      const p3 = JSON.parse(j2);
+                      if (Array.isArray(p3)) return p3;
+                      if (typeof p3 === 'string') { try { const p4 = JSON.parse(p3); if (Array.isArray(p4)) return p4; } catch (_) {} }
+                    } catch (_) {}
+                  }
+                  return val;
                 }
-              } catch (e) {
-                experiences = [];
-              }
+                if (typeof val === 'string') {
+                  let s = val.trim();
+                  if (!s) return [];
+                  try {
+                    const p = JSON.parse(s);
+                    if (Array.isArray(p)) return p;
+                    if (typeof p === 'string') {
+                      try { const p2 = JSON.parse(p); if (Array.isArray(p2)) return p2; } catch (_) {}
+                    }
+                  } catch (_) {}
+                  // Try unescaped JSON
+                  try {
+                    const s2 = s.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+                    const p3 = JSON.parse(s2);
+                    if (Array.isArray(p3)) return p3;
+                    if (typeof p3 === 'string') { try { const p4 = JSON.parse(p3); if (Array.isArray(p4)) return p4; } catch (_) {} }
+                  } catch (_) {}
+                  return [];
+                }
+                return [];
+              };
+              const experiences = isPsy
+                ? [
+                    ...parseExperiences(doctor?.experiences),
+                    ...parseExperiences(doctor?.profile?.experiences),
+                    ...parseExperiences(doctor?.psychologueProfile?.experiences),
+                    ...parseExperiences(doctor?.profile_data?.experiences),
+                  ]
+                : parseExperiences(profile?.experiences);
               if (!experiences || experiences.length === 0) return null;
               return (
                 <div className="bg-white border border-gray-200 p-6">
@@ -838,15 +987,7 @@ const DoctorProfile = () => {
                     return m ? m[1] : String(u);
                   } catch (_) { return String(u); }
                 };
-                const normalize = (p) => {
-                  if (!p) return '';
-                  const s = String(p).replace(/\\/g, '/');
-                  if (s.startsWith('http')) return s;
-                  const raw = pathOnly(s);
-                  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
-                  const rel = withSlash.startsWith('/storage/') ? withSlash : `/storage/${withSlash.replace(/^\/?storage\//,'').replace(/^\//,'')}`;
-                  return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
-                };
+                const normalize = (p) => resolveImageUrl(p);
 
                 const collect = (val) => {
                   if (!val) return [];
@@ -862,9 +1003,15 @@ const DoctorProfile = () => {
                   // top-level (from /medecins publicShow or our enhanced /medecins/{id})
                   .concat(collect(doctor?.imgs))
                   .concat(collect(doctor?.gallery))
+                  .concat(collect(doctor?.etablissement_image))
+                  .concat(collect(doctor?.profile_image))
+                  .concat(collect(doctor?.carte_professionnelle))
                   // nested profile from /users/{id} (patient profile object)
                   .concat(collect(doctor?.profile?.imgs))
                   .concat(collect(doctor?.profile?.gallery))
+                  .concat(collect(doctor?.profile?.etablissement_image))
+                  .concat(collect(doctor?.profile?.profile_image))
+                  .concat(collect(doctor?.profile?.carte_professionnelle))
                   // nested professional profiles when using /users/{id}
                   .concat(collect(doctor?.medecinProfile?.imgs))
                   .concat(collect(doctor?.kineProfile?.imgs))
@@ -874,6 +1021,7 @@ const DoctorProfile = () => {
                   .concat(collect(doctor?.kineProfile?.gallery))
                   .concat(collect(doctor?.orthophonisteProfile?.gallery))
                   .concat(collect(doctor?.psychologueProfile?.gallery))
+                  .concat(collect(doctor?.psychologueProfile?.carte_professionnelle))
                   .filter(Boolean);
 
                 if (!imgs || imgs.length === 0) {
@@ -928,7 +1076,20 @@ const DoctorProfile = () => {
                                 decoding="async"
                                 draggable={false}
                                 onDragStart={(e) => { try { e.preventDefault(); } catch (_) {} }}
+                                data-raw={item}
                                 onError={(e) => {
+                                  try {
+                                    const attempted = e.currentTarget.getAttribute('data-fallback');
+                                    if (!attempted) {
+                                      const raw = e.currentTarget.getAttribute('data-raw') || '';
+                                      const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
+                                      const s = String(raw).replace(/\\/g, '/');
+                                      const withSlash = s.startsWith('/') ? s : `/${s}`;
+                                      e.currentTarget.setAttribute('data-fallback', '1');
+                                      e.currentTarget.src = `${base}${withSlash}`;
+                                      return;
+                                    }
+                                  } catch (_) {}
                                   try { e.currentTarget.src = placeholderNoImg; } catch (_) {}
                                 }}
                               />
@@ -990,38 +1151,60 @@ const DoctorProfile = () => {
             <div className="p-6">
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                 {/* Moyens de transport - Real Data */}
-                {profile?.moyens_transport && (
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
-                      <FaBus className="w-5 h-5 mr-3 text-blue-600" />
-                      Moyens de transport
-                    </h3>
-                    <div className="space-y-1">
-                      {parseArray(profile?.moyens_transport).map((transport, index) => (
+                {(() => {
+                  const list = isPsy
+                    ? [
+                        ...parseArrayLoose(doctor?.moyens_transport),
+                        ...parseArrayLoose(doctor?.profile?.moyens_transport),
+                        ...parseArrayLoose(doctor?.psychologueProfile?.moyens_transport),
+                        ...parseArrayLoose(doctor?.profile_data?.moyens_transport),
+                      ].filter(Boolean)
+                    : parseArray(profile?.moyens_transport);
+                  if (!list || list.length === 0) return null;
+                  return (
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
+                        <FaBus className="w-5 h-5 mr-3 text-blue-600" />
+                        Moyens de transport
+                      </h3>
+                      <div className="space-y-1">
+                        {list.map((transport, index) => (
                         <div key={index} className="text-gray-700">
-                          {transport}
+                          {cleanLabel(transport)}
                         </div>
                       ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Moyens de paiement - Real Data */}
-                {profile?.moyens_paiement && (
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
-                      <MdPayments className="w-5 h-5 mr-3 text-green-600" />
-                      Moyens de paiement
-                    </h3>
-                    <div className="space-y-1">
-                      {parseArray(profile?.moyens_paiement).map((paiement, index) => (
+                {(() => {
+                  const list = isPsy
+                    ? [
+                        ...parseArrayLoose(doctor?.moyens_paiement),
+                        ...parseArrayLoose(doctor?.profile?.moyens_paiement),
+                        ...parseArrayLoose(doctor?.psychologueProfile?.moyens_paiement),
+                        ...parseArrayLoose(doctor?.profile_data?.moyens_paiement),
+                      ].filter(Boolean)
+                    : parseArray(profile?.moyens_paiement);
+                  if (!list || list.length === 0) return null;
+                  return (
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center">
+                        <MdPayments className="w-5 h-5 mr-3 text-green-600" />
+                        Moyens de paiement
+                      </h3>
+                      <div className="space-y-1">
+                        {list.map((paiement, index) => (
                         <div key={index} className="text-gray-700">
-                          {paiement}
+                          {cleanLabel(paiement)}
                         </div>
                       ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Informations pratiques - Real Data */}
                 {profile?.informations_pratiques && (
@@ -1082,36 +1265,50 @@ const DoctorProfile = () => {
               )}
               
               {/* Jours disponibles - Real Data */}
-              {profile?.jours_disponibles && (
-                <div>
-                  <h4 className="font-semibold text-gray-900 mb-2">Jours de consultation</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {(() => {
-                      const jours = parseArray(profile?.jours_disponibles)
-                        .map(normalizeDay)
-                        .filter(Boolean);
-                      const uniqJours = Array.from(new Set(jours));
-                      const sortedJours = uniqJours.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
-                      return sortedJours.map((jour, index) => (
+              {(() => {
+                const raw = isPsy
+                  ? [
+                      ...parseArrayLoose(doctor?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.profile?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.psychologueProfile?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.profile_data?.jours_disponibles),
+                    ]
+                  : parseArray(profile?.jours_disponibles);
+                const jours = (raw || []).map(normalizeDay).filter(Boolean);
+                if (!jours || jours.length === 0) return null;
+                const uniqJours = Array.from(new Set(jours));
+                const sortedJours = uniqJours.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
+                return (
+                  <div>
+                    <h4 className="font-semibold text-gray-900 mb-2">Jours de consultation</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {sortedJours.map((jour, index) => (
                         <span key={index} className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
                           {jour}
                         </span>
-                      ));
-                    })()}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
               
               {/* Planning hebdomadaire */}
-              {((profile?.horaire_start && profile?.horaire_end) || profile?.jours_disponibles) && (
+              {(() => {
+                const rawDays = isPsy
+                  ? [
+                      ...parseArrayLoose(doctor?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.profile?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.psychologueProfile?.jours_disponibles),
+                      ...parseArrayLoose(doctor?.profile_data?.jours_disponibles),
+                    ]
+                  : parseArray(profile?.jours_disponibles);
+                const hasDays = Array.isArray(rawDays) && rawDays.length > 0;
+                if (!(hasDays || (profile?.horaire_start && profile?.horaire_end))) return null;
+                return (
                 <div>
                   <h4 className="font-semibold text-gray-900 mb-2">Planning hebdomadaire</h4>
                   {(() => {
-                    const joursSet = new Set(
-                      parseArray(profile?.jours_disponibles)
-                        .map(normalizeDay)
-                        .filter(Boolean)
-                    );
+                    const joursSet = new Set((rawDays || []).map(normalizeDay).filter(Boolean));
                     return (
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
                         {dayOrder.map((day) => {
@@ -1133,7 +1330,8 @@ const DoctorProfile = () => {
                     );
                   })()}
                 </div>
-              )}
+              );
+              })()}
               
               {/* Absence periods - Real Data */}
               {(profile?.absence_start_date || profile?.absence_end_date) && (

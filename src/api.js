@@ -1,8 +1,15 @@
 import axios from 'axios';
 
+// Prefer explicit production API if env not provided
+const DEFAULT_BASE_URL =
+  process.env.REACT_APP_API_URL ||
+  (process.env.NODE_ENV === 'production'
+    ? 'https://api.vi-santé.com/api'
+    : 'http://localhost:8000/api');
+
 // Create a direct axios instance without any path modifications
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || "http://localhost:8000/api",
+  baseURL: DEFAULT_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json'
@@ -37,11 +44,18 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
     
-    console.log('API Request:', config.method, config.url, isPublicRoute ? '(public)' : '(auth)');
+    if (process.env.NODE_ENV !== 'production') {
+      // Lightweight dev logging only
+      // eslint-disable-next-line no-console
+      console.log('API Request:', config.method, config.url, isPublicRoute ? '(public)' : '(auth)');
+    }
     return config;
   },
   error => {
-    console.error('API Request Error:', error);
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.error('API Request Error:', error);
+    }
     return Promise.reject(error);
   }
 );
@@ -49,11 +63,17 @@ api.interceptors.request.use(
 // Add response interceptor for logging
 api.interceptors.response.use(
   response => {
-    console.log('API Response:', response.status, response.config.url);
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.log('API Response:', response.status, response.config.url);
+    }
     return response;
   },
   error => {
-    console.error('API Error:', error.message, error.config?.url);
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.error('API Error:', error.message, error.config?.url);
+    }
     return Promise.reject(error);
   }
 );

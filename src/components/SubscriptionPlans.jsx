@@ -1,52 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import {
-  FaCrown,
-  FaUsers,
-  FaUser,
-  FaCheck,
-  FaSpinner,
-  FaCreditCard,
-  FaCalendarAlt,
-  FaTag
-} from 'react-icons/fa';
-import stripeService, { SUBSCRIPTION_PLANS } from '../services/stripe';
+import { FaCrown, FaUsers, FaUser, FaCheck, FaSpinner, FaCalendarAlt } from 'react-icons/fa';
+// Stripe removed: plans are disabled
 
 const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
-  const [loading, setLoading] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [loading] = useState(false);
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' or 'yearly'
 
-  const handleSubscribe = async (planId) => {
-    if (!user?.id || !user?.email) {
-      alert('Informations utilisateur manquantes');
-      return;
-    }
-
-    setLoading(true);
-    setSelectedPlan(planId);
-
-    try {
-      await stripeService.createSubscription(planId, user.id, user.email);
-    } catch (error) {
-      console.error('Subscription error:', error);
-      alert('Erreur lors de la création de l\'abonnement: ' + error.message);
-    } finally {
-      setLoading(false);
-      setSelectedPlan(null);
-    }
+  const handleSubscribe = async () => {
+    alert('Les abonnements sont temporairement désactivés.');
   };
 
-  const getPlansForCycle = () => {
-    if (billingCycle === 'yearly') {
-      return [SUBSCRIPTION_PLANS.BASIC_YEARLY, SUBSCRIPTION_PLANS.FAMILY_YEARLY];
-    }
-    return [SUBSCRIPTION_PLANS.BASIC_MONTHLY, SUBSCRIPTION_PLANS.FAMILY_MONTHLY];
-  };
+  const getPlansForCycle = () => [];
 
   const PlanCard = ({ plan, isPopular = false }) => {
-    const isCurrentPlan = user?.subscription_type === plan.id.split('_')[0];
-    const isLoading = loading && selectedPlan === plan.id;
+    const isCurrentPlan = false;
+    const isLoading = false;
 
     return (
       <motion.div
@@ -92,25 +61,11 @@ const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
           
           <div className="mb-4">
             <div className="flex items-center justify-center gap-2">
-              <span className="text-4xl font-bold text-gray-800">
-                {stripeService.formatPrice(plan.price)}
-              </span>
+              <span className="text-4xl font-bold text-gray-800">0 DH</span>
               <span className="text-gray-500">
                 /{plan.interval === 'month' ? 'mois' : 'an'}
               </span>
             </div>
-            
-            {plan.savings > 0 && (
-              <div className="mt-2">
-                <span className="text-green-600 text-sm font-medium flex items-center justify-center gap-1">
-                  <FaTag className="w-3 h-3" />
-                  Économisez {stripeService.formatPrice(plan.savings)}
-                </span>
-                <span className="text-gray-400 line-through text-sm">
-                  {stripeService.formatPrice(plan.originalPrice)}
-                </span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -126,14 +81,10 @@ const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => handleSubscribe(plan.id)}
-          disabled={loading || isCurrentPlan}
+          onClick={() => handleSubscribe()}
+          disabled
           className={`w-full py-3 px-6 rounded-xl font-medium transition-all duration-200 flex items-center justify-center gap-2 ${
-            isCurrentPlan
-              ? 'bg-green-100 text-green-700 cursor-not-allowed'
-              : isPopular
-                ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white hover:shadow-lg'
-                : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:shadow-lg'
+            'bg-gray-200 text-gray-500 cursor-not-allowed'
           }`}
         >
           {isLoading ? (
@@ -141,14 +92,7 @@ const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
               <FaSpinner className="animate-spin w-4 h-4" />
               Traitement...
             </>
-          ) : isCurrentPlan ? (
-            'Plan actuel'
-          ) : (
-            <>
-              <FaCreditCard className="w-4 h-4" />
-              Choisir ce plan
-            </>
-          )}
+          ) : 'Indisponible'}
         </motion.button>
       </motion.div>
     );
@@ -194,14 +138,8 @@ const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-        {getPlansForCycle().map((plan, index) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            isPopular={index === 1} // Family plan is popular
-          />
-        ))}
+      <div className="max-w-2xl mx-auto bg-yellow-50 border border-yellow-200 text-yellow-800 p-6 rounded-xl text-center">
+        Les abonnements sont actuellement désactivés.
       </div>
 
       <div className="text-center mt-12">
@@ -211,9 +149,16 @@ const SubscriptionPlans = ({ user, onSubscriptionUpdate }) => {
           </h3>
           <p className="text-blue-700 text-sm">
             Essayez ViSanté sans risque. Annulez à tout moment depuis votre espace client.
-            Paiement sécurisé par Stripe.
+            Paiement sécurisé.
           </p>
         </div>
+      </div>
+
+      {/* Hidden noop usage to keep PlanCard referenced and avoid unused warnings */}
+      <div style={{ display: 'none' }}>
+        {getPlansForCycle().map((plan, index) => (
+          <PlanCard key={`plan-${index}`} plan={plan} isPopular={false} />
+        ))}
       </div>
     </div>
   );
