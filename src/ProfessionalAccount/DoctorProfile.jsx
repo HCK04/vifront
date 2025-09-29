@@ -37,29 +37,44 @@ import api from "../api";
 import placeholderNoImg from "../styles/placeholdernoimg.jpg";
 
 // Resolve relative storage URLs (e.g., /storage/..., /imgs/...) to absolute backend URLs
-function resolveImageUrl(path) {
-  if (!path) return "";
-  if (typeof path === 'string') {
-    path = path.replace(/\\/g, '/');
-  }
+function resolveImageUrl(inputPath) {
+  if (!inputPath) return "";
+  let raw = String(inputPath).replace(/\\/g, '/').trim();
   // Allow local previews (blob:/data:) to pass through untouched
-  if (/^(blob:|data:)/i.test(path)) return path;
-  if (/^https?:\/\//i.test(path)) return path;
+  if (/^(blob:|data:)/i.test(raw)) return raw;
+  // Absolute HTTP(S) URL stays as-is (normalize protocol-relative)
+  if (/^(https?:)?\/\//i.test(raw)) {
+    return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  }
+  // Strip stray wrapping quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+
   const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(/\/api\/?$/, "");
   const origin = baseFromEnv || `${window.location.protocol}//${window.location.hostname}:8000`;
-  let p = path.startsWith('/') ? path : `/${path}`;
-  // Map storage-relative paths
-  if (!p.startsWith('/storage/')) {
-    // Common public disk subdirs
-    if (/^\/(imgs|profiles|clinic|parapharmacie|pharmacie|labo|radiologie)\//i.test(p)) {
-      p = `/storage${p}`;
-    }
-    // Handle raw Laravel storage paths like /public/...
-    if (p.startsWith('/public/')) {
-      p = `/storage/${p.replace(/^\/public\//, '')}`;
-    }
+
+  // Ensure leading slash
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  // Normalize legacy public paths
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+
+  // If already a /storage path, return as absolute
+  if (/^\/storage\//i.test(p)) {
+    p = p.replace(/\/+/, '/');
+    return `${origin}${p}`;
   }
-  return encodeURI(`${origin}${p}`);
+
+  // Derive basename and default directory (this page is for professionals -> imgs)
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+
+  // If source hints etablissements, preserve it; otherwise default to imgs
+  const dir = /\betablissements\b/i.test(clean) ? 'etablissements' : 'imgs';
+  const finalPath = `/storage/${dir}/${encBn}`.replace(/\/+/, '/');
+  return `${origin}${finalPath}`;
 }
 
 // Convert any incoming path/URL to backend storage path form: /storage/... (for API payload)
@@ -79,17 +94,7 @@ function toStoragePath(input) {
   return s;
 }
 
-const specialtyOptions = [
-  "Médecine générale",
-  "Pédiatrie", 
-  "Gynécologie",
-  "Dermatologie",
-  "Psychiatrie",
-  "Cardiologie",
-  "Neurologie",
-  "Orthopédie",
-  "Autres",
-];
+// specialtyOptions removed: specialty is view-only (not editable)
 
 const daysOfWeek = [
   { value: "Lundi", label: "Lundi" },
@@ -158,6 +163,7 @@ const DoctorProfile = () => {
   const [user, setUser] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [accountDeleteLoading, setAccountDeleteLoading] = useState(false);
 
   // Form state
   const [form, setForm] = useState({
@@ -167,7 +173,6 @@ const DoctorProfile = () => {
     password_confirmation: "",
     phone: "",
     specialty: "",
-    other_specialty: "",
     experience_years: "",
     horaire_start: "",
     horaire_end: "",
@@ -352,7 +357,6 @@ const DoctorProfile = () => {
           password_confirmation: "",
           phone: data?.phone || "",
           specialty: fixedSpecialty || "",
-          other_specialty: doctorProfile.other_specialty || "",
           experience_years: doctorProfile.experience_years || "",
           address: doctorProfile.adresse || orgProfile.adresse || "",
           ville: doctorProfile.ville || orgProfile.ville || "",
@@ -638,6 +642,35 @@ const DoctorProfile = () => {
     setSlotTarget(null);
   };
 
+  // Removed profile-only deletion per product decision; keep permanent deletion only
+
+  // Permanently delete the authenticated user's entire account (irreversible)
+  const handleDeleteAccount = async () => {
+    try {
+      const warn = "Cette action est IRRÉVERSIBLE et supprimera définitivement votre compte et vos données associées (si aucune contrainte d'archives).";
+      const step1 = window.confirm(`${warn}\n\nVoulez-vous continuer ?`);
+      if (!step1) return;
+      const step2 = window.confirm('Confirmer la suppression DÉFINITIVE de votre compte ?');
+      if (!step2) return;
+      setAccountDeleteLoading(true);
+      await api.deleteSelfAccount();
+      toast.success('Compte supprimé définitivement.');
+      try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      } catch (_) {}
+      setTimeout(() => {
+        navigate('/');
+        try { window.location.reload(); } catch (_) {}
+      }, 900);
+    } catch (e) {
+      const msg = e?.response?.data?.message || e?.response?.data?.error || "Échec de la suppression du compte";
+      toast.error(msg);
+    } finally {
+      setAccountDeleteLoading(false);
+    }
+  };
+
   const resetForm = () => {
     if (!user) return;
     const doctorProfile = user?.medecinProfile || user?.kineProfile || user?.orthophonisteProfile || 
@@ -762,7 +795,6 @@ const DoctorProfile = () => {
       password_confirmation: "",
       phone: user?.phone || "",
       specialty: fixedSpecialty || "",
-      other_specialty: doctorProfile.other_specialty || "",
       experience_years: doctorProfile.experience_years || "",
       address: doctorProfile.adresse || orgProfile.adresse || "",
       ville: doctorProfile.ville || orgProfile.ville || "",
@@ -914,8 +946,6 @@ const DoctorProfile = () => {
         name: form.name?.trim(),
         email: form.email?.trim(),
         phone: form.phone?.trim() || null,
-        specialty: form.specialty,
-        other_specialty: form.specialty === "Autres" ? form.other_specialty : "",
         experience_years: form.experience_years,
         horaire_start: form.horaire_start,
         horaire_end: form.horaire_end,
@@ -1525,14 +1555,14 @@ const DoctorProfile = () => {
               
 
               {/* Empty profile message */}
-              {!form.specialty && !form.experience_years && !form.address && (
+              {!form.experience_years && !form.address && (
                 <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                   <div className="flex items-center">
                     <FaStethoscope className="text-blue-600 mr-3" />
                     <div>
                       <h3 className="font-semibold text-blue-800">Complétez votre profil professionnel</h3>
                       <p className="text-blue-600 text-sm mt-1">
-                        Cliquez sur "Modifier" pour ajouter vos informations professionnelles (spécialité, expérience, adresse, etc.)
+                        Cliquez sur "Modifier" pour ajouter vos informations professionnelles (expérience, adresse, etc.)
                       </p>
                     </div>
                   </div>
@@ -1604,35 +1634,11 @@ const DoctorProfile = () => {
                     <FaAward className="mr-2 text-yellow-500" />
                     Spécialité
                   </label>
-                  {isEditing ? (
-                    <select
-                      value={Array.isArray(form.specialty) ? form.specialty[0] || "" : form.specialty || ""}
-                      onChange={(e) => onChange("specialty", e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    >
-                      <option value="">Choisissez une spécialité</option>
-                      {specialtyOptions.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50">
-                      {Array.isArray(form.specialty) 
-                        ? (form.specialty[0] || "Spécialité non renseignée")
-                        : (form.specialty || "Spécialité non renseignée")}
-                    </div>
-                  )}
-                  {form.specialty === "Autres" && isEditing && (
-                    <input
-                      type="text"
-                      value={form.other_specialty}
-                      onChange={(e) => onChange("other_specialty", e.target.value)}
-                      className="mt-2 w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500"
-                      placeholder="Précisez votre spécialité"
-                    />
-                  )}
+                  <div className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50">
+                    {Array.isArray(form.specialty) 
+                      ? (form.specialty[0] || "Spécialité non renseignée")
+                      : (form.specialty || "Spécialité non renseignée")}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
@@ -2076,7 +2082,7 @@ const DoctorProfile = () => {
                   <div>
                     <h3 className="font-semibold text-orange-800">À propos du mode vacances</h3>
                     <p className="text-orange-700 text-sm mt-1">
-                      Le mode vacances masque votre profil des résultats de recherche dans /recherche. Vous pouvez programmer une réactivation automatique à une date spécifique.
+                      Le mode vacances masque votre profil des résultats de recherche. Vous pouvez programmer une réactivation automatique à une date spécifique.
                     </p>
                   </div>
                 </div>
@@ -2162,6 +2168,26 @@ const DoctorProfile = () => {
                     )}
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Danger Zone: Permanent Delete */}
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-2xl font-bold text-gray-800 mb-6">Zone dangereuse</h2>
+              <div className="border border-red-200 bg-red-50 rounded-lg p-4">
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={handleDeleteAccount}
+                    disabled={accountDeleteLoading}
+                    className={`px-6 py-3 rounded-xl font-semibold ${accountDeleteLoading ? 'bg-gray-400 text-white cursor-not-allowed' : 'border border-red-600 text-red-700 hover:bg-red-600 hover:text-white'}`}
+                  >
+                    {accountDeleteLoading ? 'suppression...' : 'supprimer définitivement mon compte'}
+                  </button>
+                </div>
+                <p className="text-xs text-red-600 mt-2">
+                  La suppression définitive supprime votre compte utilisateur et toutes les données associées (si aucune contrainte d’archives). Action irréversible.
+                </p>
               </div>
             </div>
 

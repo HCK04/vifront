@@ -28,6 +28,8 @@ import { MdLocationOn, MdEmail } from 'react-icons/md';
 import AppointmentBooking from './AppointmentBooking';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
 // Normalize transport list to AUTH options for display
 const authTransportOptions = [
@@ -61,35 +63,50 @@ const normalizeTransportList = (arr) => {
   }
 };
 
-// Resolve backend storage/image URLs to absolute URLs (robust handling for org/pharmacy images)
+// Resolve backend storage/image URLs to absolute URLs (robust handling and quotes cleanup)
 const resolveImageUrl = (path) => {
   if (!path) return '';
-  let p = typeof path === 'string' ? path : String(path);
-  p = p.trim().replace(/\\/g, '/');
-  if (!p) return '';
-
-  // Already absolute URL
-  if (/^(https?:)?\/\//i.test(p)) return p.startsWith('//') ? `${window.location.protocol}${p}` : p;
+  let raw = String(path).replace(/\\/g, '/').trim();
+  // Absolute or local preview
+  if (/^(blob:|data:)/i.test(raw)) return raw;
+  if (/^(https?:)?\/\//i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  // If JSON-like or CSV, pick first entry string
+  if (raw[0] === '[') {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) {
+        const first = arr.find(Boolean);
+        if (first) raw = String(first).trim();
+      }
+    } catch (_) {}
+  }
+  if (raw.includes(',')) raw = raw.split(',')[0].trim();
+  // Strip stray wrapping quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+  if (!raw) return '';
 
   const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
   const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
 
-  // Normalize leading slash
-  if (!p.startsWith('/')) p = `/${p}`;
+  // Normalize legacy public paths
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
 
-  // If it already points to storage, return absolute
-  if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
-    return `${origin}${p}`;
-  }
+  // If already a storage path, return absolute
+  if (/^\/storage\//i.test(p)) return `${origin}${p.replace(/\/{2,}/g, '/')}`;
 
-  // Common upload dirs we serve via /storage symlink
-  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
-  if (needsStoragePrefix) {
-    return `${origin}/storage${p}`;
-  }
+  // Known subdirs served via /storage
+  const known = /^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i;
+  if (known.test(p)) return `${origin}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
 
-  // Fallback: assume the path is directly under backend public
-  return `${origin}${p}`;
+  // Fallback: map to /storage/imgs/{basename}
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+  return `${origin}/storage/imgs/${encBn}`;
 };
 
 // Pick the best available profile picture path and resolve it
@@ -140,6 +157,7 @@ const DoctorProfile = () => {
   const [loading, setLoading] = useState(true);
   const [bookingDialog, setBookingDialog] = useState({ isOpen: false });
   const [activeSection, setActiveSection] = useState('essentiel');
+  const [deleteLoading, setDeleteLoading] = useState(false);
   
   // Refs for scroll sections
   const essentielRef = useRef(null);
@@ -233,6 +251,34 @@ const DoctorProfile = () => {
       });
     }
   };
+
+  // Delete profile (owner/admin) with confirmation
+  const handleDeleteProfile = async () => {
+    try {
+      const proceed = window.confirm("Êtes-vous sûr de vouloir supprimer votre profil ? Cette action supprimera votre fiche profil (pas votre compte).\n\nConfirmer la suppression ?");
+      if (!proceed) return;
+      setDeleteLoading(true);
+      await api.deleteProfessionalProfile();
+      toast.success('Profil supprimé avec succès.');
+      setTimeout(() => {
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+        navigate('/');
+      }, 1000);
+    } catch (e) {
+      const msg = e?.response?.data?.message || e?.response?.data?.error || 'Échec de la suppression du profil';
+      toast.error(msg);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  // Current session user and permission to show delete button
+  const sessionUser = (() => { try { const raw = localStorage.getItem('user'); return raw ? JSON.parse(raw) : null; } catch { return null; } })();
+  const sessionRole = (sessionUser?.role?.name || sessionUser?.role || sessionUser?.role_name || '').toLowerCase();
+  const isAdminRole = sessionRole === 'admin';
+  const sessionUserId = Number(sessionUser?.id ?? sessionUser?.user_id ?? sessionUser?.user?.id ?? 0);
+  const targetId = Number(doctor?.id ?? profile?.id ?? 0);
+  const canDeleteProfile = Boolean(localStorage.getItem('token')) && (isAdminRole || (sessionUserId > 0 && sessionUserId === targetId));
 
   // Use the profile data from state instead of reassigning
 
@@ -372,7 +418,7 @@ const DoctorProfile = () => {
                   const doctorName = doctor?.nom_clinique || doctor?.nom_pharmacie || doctor?.nom_parapharmacie || doctor?.nom_labo || doctor?.nom_centre || doctor?.name;
                   const nameSlug = createSlug(doctorName);
                   localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: doctor?.id || profile?.id, name: doctorName}));
-                  navigate(`/rendez-vous/${nameSlug}`);
+                  navigate(`/rendez-vous/${nameSlug}?id=${doctor?.id || profile?.id}`);
                 }}
                 disabled={profile?.disponible === false || doctor?.disponible === false}
                 className={`px-6 py-2.5 rounded-lg font-medium text-sm transition-colors flex items-center ${
@@ -643,6 +689,20 @@ const DoctorProfile = () => {
                     </div>
                   )}
                 </div>
+
+                {/* Danger zone: Delete profile (owner/admin only) */}
+                {canDeleteProfile && (
+                  <div className="mt-6 pt-4 border-t border-gray-200">
+                    <button
+                      onClick={handleDeleteProfile}
+                      disabled={deleteLoading}
+                      className={`w-full py-2.5 px-4 rounded-lg font-medium text-sm transition-colors ${deleteLoading ? 'bg-red-400 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700'} text-white`}
+                    >
+                      {deleteLoading ? 'Suppression...' : 'Supprimer mon profil'}
+                    </button>
+                    <p className="text-xs text-gray-500 mt-2">Cette action supprime votre fiche profil affichée aux patients (pas votre compte).</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -706,25 +766,54 @@ const DoctorProfile = () => {
             )}
 
             {/* Diplomas */}
-            {profile?.diplomes && Array.isArray(profile.diplomes) && profile.diplomes.length > 0 && (
-              <div className="bg-gradient-to-br from-white to-emerald-50 rounded-xl shadow-lg border border-emerald-100 p-8 hover:shadow-xl transition-all duration-300">
-                <div className="flex items-center mb-6">
-                  <div className="w-12 h-12 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl flex items-center justify-center mr-4">
-                    <FaGraduationCap className="w-6 h-6 text-white" />
-                  </div>
-                  <h3 className="text-xl font-bold text-gray-900">Diplômes nationaux et universitaires</h3>
-                </div>
-                <div className="space-y-4">
-                  {profile.diplomes.map((diplome, index) => (
-                    <div key={index} className="bg-white rounded-lg p-4 border-l-4 border-emerald-500 hover:shadow-md transition-shadow">
-                      <div className="font-semibold text-gray-900 text-lg">{diplome.nom}</div>
-                      <div className="text-emerald-600 font-medium mt-1">{diplome.universite}</div>
-                      {diplome.annee && <div className="text-gray-500 text-sm mt-1">Année: {diplome.annee}</div>}
+            {(() => {
+              let diplomas = [];
+              try {
+                const raw = profile?.diplomes;
+                if (typeof raw === 'string') {
+                  const parsed = JSON.parse(raw);
+                  diplomas = Array.isArray(parsed) ? parsed : [];
+                } else if (Array.isArray(raw)) {
+                  diplomas = raw;
+                }
+              } catch (_) { diplomas = []; }
+              diplomas = (diplomas || []).filter(Boolean);
+              if (!diplomas.length) return null;
+              return (
+                <div className="bg-gradient-to-br from-white to-emerald-50 rounded-xl shadow-lg border border-emerald-100 p-8 hover:shadow-xl transition-all duration-300">
+                  <div className="flex items-center mb-6">
+                    <div className="w-12 h-12 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl flex items-center justify-center mr-4">
+                      <FaGraduationCap className="w-6 h-6 text-white" />
                     </div>
-                  ))}
+                    <h3 className="text-xl font-bold text-gray-900">Diplômes nationaux et universitaires</h3>
+                  </div>
+                  <div className="space-y-4">
+                    {diplomas.map((item, index) => {
+                      if (typeof item === 'string') {
+                        return (
+                          <div key={index} className="bg-white rounded-lg p-4 border-l-4 border-emerald-500 hover:shadow-md transition-shadow">
+                            <div className="font-semibold text-gray-900 text-lg">{item}</div>
+                          </div>
+                        );
+                      }
+                      const title = item?.nom || item?.title || item?.intitule || '';
+                      const school = item?.universite || item?.etablissement || item?.institution || '';
+                      const year = item?.annee || item?.year || '';
+                      return (
+                        <div key={index} className="bg-white rounded-lg p-4 border-l-4 border-emerald-500 hover:shadow-md transition-shadow">
+                          {title ? (<div className="font-semibold text-gray-900 text-lg">{title}</div>) : null}
+                          {school ? (<div className="text-emerald-600 font-medium mt-1">{school}</div>) : null}
+                          {year ? (<div className="text-gray-500 text-sm mt-1">Année: {year}</div>) : null}
+                          {!title && !school && !year && (
+                            <div className="text-gray-800">Diplôme</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Experience */}
             {profile?.experiences && (
@@ -1061,8 +1150,9 @@ const DoctorProfile = () => {
           specialty={profile?.specialty}
         />
       )}
+      <ToastContainer position="top-right" autoClose={2000} hideProgressBar={false} newestOnTop={false} closeOnClick pauseOnFocusLoss draggable pauseOnHover theme="colored" />
     </div>
   );
-};
+}
 
 export default DoctorProfile;

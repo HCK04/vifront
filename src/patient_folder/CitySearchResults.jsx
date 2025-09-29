@@ -109,47 +109,53 @@ const getTopServices = (entity) => {
 // Helper to choose the best human-readable name for slugs and profile/RDV routes
 const getNameForSlug = (user) => {
   const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-  const orgName = user.nom_clinique || user.nom_pharmacie || user.org_name || user.name;
+  const orgName = user.nom_clinique || user.nom_pharmacie || user.nom_parapharmacie || user.nom_labo || user.nom_centre || user.org_name || user.name;
   return orgName || fullName || user.name || 'profil';
 };
 
-// Resolve backend storage/image URLs to absolute URLs (robust handling for org/pharmacy images)
+// Resolve backend storage/image URLs to absolute URLs (robust handling with quotes cleanup)
 const resolveImageUrl = (path) => {
   if (!path) return '';
-  let p = typeof path === 'string' ? path : String(path);
-  p = p.trim().replace(/\\/g, '/');
-  if (!p) return '';
-
-  // Already absolute URL
-  if (/^(https?:)?\/\//i.test(p)) return p.startsWith('//') ? `${window.location.protocol}${p}` : p;
+  let raw = String(path).replace(/\\/g, '/').trim();
+  // Absolute or local preview
+  if (/^(blob:|data:)/i.test(raw)) return raw;
+  if (/^(https?:)?\/\//i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  // If JSON array or CSV string is passed, use the first entry
+  if (raw[0] === '[') {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
+    } catch (_) {}
+  }
+  if (raw.includes(',')) raw = raw.split(',')[0].trim();
+  // Strip stray wrapping quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+  if (!raw) return '';
 
   const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
   const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
 
-  // Normalize leading slash
-  if (!p.startsWith('/')) p = `/${p}`;
+  // Normalize legacy public paths
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+  p = p.replace(/^(?:\/storage\/)+/i, '/storage/').replace(/\/{2,}/g, '/');
 
-  // Map any 'public/' segments to '/storage/' to match Laravel public disk
-  if (/^\/public\//i.test(p)) {
-    p = p.replace(/^\/public\//i, '/storage/');
-  }
-  if (/^\/storage\/public\//i.test(p)) {
-    p = p.replace(/^\/storage\/public\//i, '/storage/');
-  }
+  // If already a storage path, return absolute
+  if (/^\/storage\//i.test(p)) return `${origin}${p}`;
 
-  // If it already points to storage, return absolute
-  if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
-    return `${origin}${p}`;
+  // Known upload dirs we serve via /storage
+  if (/^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p)) {
+    return `${origin}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
   }
 
-  // Common upload dirs we serve via /storage symlink
-  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
-  if (needsStoragePrefix) {
-    return `${origin}/storage${p}`;
-  }
-
-  // Fallback: assume the path is directly under backend public
-  return `${origin}${p}`;
+  // Fallback: map to /storage/imgs/{basename}
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+  return `${origin}/storage/imgs/${encBn}`;
 };
 
 // Pick the best available profile picture path from user or profile_data
@@ -159,7 +165,21 @@ const pickProfileImage = (user) => {
   // Normalize various shapes (string, object with url/path/src/image/file, array) into a string path
   const asStringPath = (val) => {
     if (!val) return '';
-    if (typeof val === 'string') return val.trim();
+    if (typeof val === 'string') {
+      let s = val.trim();
+      if (!s) return '';
+      if (s[0] === '[') {
+        try {
+          const arr = JSON.parse(s);
+          if (Array.isArray(arr) && arr.length) {
+            const first = arr.find(Boolean);
+            if (first) s = String(first).trim();
+          }
+        } catch (_) {}
+      }
+      if (s.includes(',')) s = s.split(',')[0].trim();
+      return s;
+    }
     if (Array.isArray(val)) {
       for (const item of val) {
         const s = asStringPath(item);
@@ -288,6 +308,14 @@ const pickProfileImageRaw = (user) => {
     .map((x) => (typeof x === 'string' ? x.trim() : ''))
     .filter(Boolean);
   return candidates[0] || '';
+};
+
+// Build a small gallery preview list from multiple potential fields
+const getGalleryImages = (user, limit = 6) => {
+  const pd = user?.profile_data || {};
+  const sources = [user?.gallery, user?.imgs, pd?.gallery, pd?.imgs];
+  const arr = sources.flatMap(parseArray).filter(Boolean);
+  return arr.map((p) => resolveImageUrl(p)).slice(0, limit);
 };
 
 // Apply multi-select category filters client-side
@@ -1624,7 +1652,7 @@ const CitySearchResults = () => {
 const formatUserForDisplay = (user) => {
 const roleName = user.role?.name || user.role || user.role_name || user.type || '';
 const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-const orgName = user.nom_clinique || user.nom_pharmacie || user.org_name || user.name;
+const orgName = user.nom_clinique || user.nom_pharmacie || user.nom_parapharmacie || user.nom_labo || user.nom_centre || user.org_name || user.name;
 let displayName = orgName || fullName || 'Professionnel de santé';
 
 let category = 'Professionnel';
@@ -2283,9 +2311,9 @@ return (
                     }
                   }}
                 >
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-4">
                     {/* Left: minimal identity */}
-                    <div className="lg:col-span-1 flex gap-4">
+                    <div className="lg:col-auto flex gap-4 items-start">
                       <img
                         src={formattedUser.displayImage || '/visante.png'}
                         alt={formattedUser.displayName}
@@ -2299,8 +2327,20 @@ return (
                             const attempted = e.currentTarget.getAttribute('data-fallback');
                             if (!attempted) {
                               const raw = e.currentTarget.getAttribute('data-raw') || '';
-                              const s = String(raw).replace(/\\\\/g, '/');
+                              let s = String(raw).replace(/\\\\/g, '/').trim();
                               if (s) {
+                                // If JSON array or CSV string was passed, use the first entry
+                                if (s[0] === '[') {
+                                  try {
+                                    const arr = JSON.parse(s);
+                                    if (Array.isArray(arr) && arr.length) {
+                                      const first = arr.find(Boolean);
+                                      if (first) s = String(first).trim();
+                                    }
+                                  } catch (_) {}
+                                }
+                                if (s.includes(',')) s = s.split(',')[0].trim();
+
                                 let p = s.startsWith('/') ? s : `/${s}`;
                                 if (/^\/public\//i.test(p)) {
                                   p = p.replace(/^\/public\//i, '/storage/');
@@ -2314,6 +2354,9 @@ return (
                                     p = `/storage${p}`;
                                   }
                                 }
+                                // Collapse duplicate storage prefixes and slashes
+                                p = p.replace(/^(?:\/storage\/)+/i, '/storage/');
+                                p = p.replace(/\/{2,}/g, '/');
                                 const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
                                 e.currentTarget.setAttribute('data-fallback', '1');
                                 e.currentTarget.src = `${base}${p}`;
@@ -2335,10 +2378,10 @@ return (
                           navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                         }}
                       />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-col">
+                      <div className="flex-1 min-w-0 text-left">
+                        <div className="flex flex-col items-start">
                           <button
-                            className="text-blue-700 font-semibold hover:underline truncate"
+                            className="text-blue-700 font-semibold hover:underline whitespace-normal break-words text-left"
                             onClick={(e) => {
                               e.stopPropagation();
                               const baseName = getNameForSlug(user);
@@ -2369,7 +2412,7 @@ return (
                             {horaireStart}–{horaireEnd}
                           </div>
                         )}
-                        <div className="mt-4 flex flex-col gap-2">
+                        <div className="mt-3 flex flex-row flex-wrap items-center gap-2">
                           <button
                             className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200 border border-gray-300"
                             onClick={(e) => {
@@ -2392,7 +2435,7 @@ return (
                                 const baseName = getNameForSlug(user);
                                 const nameSlug = createSlug(baseName);
                                 localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                                navigate(`/rendez-vous/${nameSlug}`);
+                                navigate(`/rendez-vous/${nameSlug}?id=${user.id}`);
                               }}
                               aria-label={`Prendre un rendez-vous avec ${formattedUser.displayName}`}
                             >
@@ -2404,7 +2447,7 @@ return (
                     </div>
 
                     {/* Right: 5-day grid with slots */}
-                    <div className="lg:col-span-2">
+                    <div className="lg:col-auto lg:min-w-[420px] lg:max-w-[520px] lg:border-l lg:border-gray-100 lg:pl-4">
                       <div className="grid grid-cols-5 gap-3">
                         {(() => {
                           const days = Array.from({ length: 5 }, (_, i) => {
@@ -2453,7 +2496,8 @@ return (
                                             const baseName = getNameForSlug(user);
                                             const nameSlug = createSlug(baseName);
                                             localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                                            navigate(`/rendez-vous/${nameSlug}?time=${encodeURIComponent(t)}`);
+                                            const dateStr = d.toISOString().split('T')[0];
+                                            navigate(`/rendez-vous/${nameSlug}?id=${user.id}&date=${dateStr}&time=${encodeURIComponent(t)}`);
                                           }}
                                           aria-label={`Prendre rendez-vous le ${header} à ${t}`}
                                           title={`Prendre rendez-vous le ${header} à ${t}`}
@@ -2483,6 +2527,26 @@ return (
                         })()}
                       </div>
                     </div>
+                    {/* Gallery thumbnails preview */}
+                    {(() => {
+                      const thumbs = getGalleryImages(user, 4);
+                      if (!thumbs || thumbs.length === 0) return null;
+                      return (
+                        <div className="mt-3 grid grid-cols-4 gap-1">
+                          {thumbs.map((src, idx) => (
+                            <img
+                              key={idx}
+                              src={src}
+                              alt={`${formattedUser.displayName} photo ${idx + 1}`}
+                              className="w-12 h-12 rounded object-cover bg-gray-100"
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
+                            />
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               );

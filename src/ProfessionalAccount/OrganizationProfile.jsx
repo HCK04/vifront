@@ -170,6 +170,7 @@ const OrganizationProfile = () => {
   const [gallerySlots, setGallerySlots] = useState([null, null, null, null, null, null]);
   const [togglingVacation, setTogglingVacation] = useState(false);
   const [togglingGuard, setTogglingGuard] = useState(false);
+  const [accountDeleteLoading, setAccountDeleteLoading] = useState(false);
   const slotFileInputsRef = useRef([]);
   const addFilesInputRef = useRef(null);
   const [userId, setUserId] = useState(null);
@@ -292,7 +293,6 @@ const OrganizationProfile = () => {
           return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
         };
 
-  
         const slots = Array.from({ length: 6 }, (_, i) => {
           const p = imgsVal[i];
           return p ? { existingPath: p, file: null, preview: normalize(p) } : null;
@@ -309,6 +309,35 @@ const OrganizationProfile = () => {
       toast.error('Erreur lors du chargement du profil');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Removed profile-only deletion per product decision; keep permanent deletion only
+
+  // Permanently delete the authenticated user's entire account (irreversible)
+  const handleDeleteAccount = async () => {
+    try {
+      const warn = "Cette action est IRRÉVERSIBLE et supprimera définitivement votre compte et vos données associées (si aucune contrainte d'archives).";
+      const step1 = window.confirm(`${warn}\n\nVoulez-vous continuer ?`);
+      if (!step1) return;
+      const step2 = window.confirm('Confirmer la suppression DÉFINITIVE de votre compte ?');
+      if (!step2) return;
+      setAccountDeleteLoading(true);
+      await api.deleteSelfAccount();
+      toast.success('Compte supprimé définitivement.');
+      try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      } catch (_) {}
+      setTimeout(() => {
+        navigate('/');
+        try { window.location.reload(); } catch (_) {}
+      }, 900);
+    } catch (e) {
+      const msg = e?.response?.data?.message || e?.response?.data?.error || "Échec de la suppression du compte";
+      toast.error(msg);
+    } finally {
+      setAccountDeleteLoading(false);
     }
   };
 
@@ -1652,6 +1681,26 @@ const OrganizationProfile = () => {
                     <p className="text-gray-600">{formData.contact_urgence || 'Non renseigné'}</p>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Danger Zone: Permanent Delete */}
+            <div className="bg-white rounded-2xl shadow-lg p-6">
+              <h2 className="text-xl font-semibold text-gray-800 mb-4">Zone dangereuse</h2>
+              <div className="border border-red-200 bg-red-50 rounded-lg p-4">
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={handleDeleteAccount}
+                    disabled={accountDeleteLoading}
+                    className={`px-6 py-3 rounded-xl font-semibold ${accountDeleteLoading ? 'bg-gray-400 text-white cursor-not-allowed' : 'border border-red-600 text-red-700 hover:bg-red-600 hover:text-white'}`}
+                  >
+                    {accountDeleteLoading ? 'suppression...' : 'supprimer définitivement mon compte'}
+                  </button>
+                </div>
+                <p className="text-xs text-red-600 mt-2">
+                  La suppression définitive supprime votre compte utilisateur et toutes les données associées (si aucune contrainte d’archives). Action irréversible.
+                </p>
               </div>
             </div>
 

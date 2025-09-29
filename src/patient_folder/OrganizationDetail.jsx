@@ -21,29 +21,41 @@ import {
 } from 'react-icons/fa';
 import api from '../api';
 
-// Helper function to resolve image URLs
+// Helper function to resolve image URLs (handles Laravel storage symlink correctly)
 function resolveImageUrl(path) {
   if (!path) return "";
-  
-  // If it's already a full URL, return as is
-  if (/^https?:\/\//i.test(path)) return path;
-  
-  // If it's a relative path starting with /, it's likely a public asset
-  if (path.startsWith('/')) {
-    return path; // Let the browser resolve it relative to the current domain
+  let raw = String(path).replace(/\\/g, '/').trim();
+  // Absolute or local preview
+  if (/^(https?:|blob:|data:)/i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  // JSON-like or CSV -> first entry
+  if (raw[0] === '[') {
+    try { const arr = JSON.parse(raw); if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim(); } catch (_) {}
   }
-  
-  // For backend storage paths, construct full URL
-  const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(/\/api\/?$/, "");
-  const backendBase = baseFromEnv || `${window.location.protocol}//${window.location.hostname}:8000`;
-  
-  // Handle storage paths
-  if (path.includes('storage/') || path.includes('uploads/')) {
-    return `${backendBase}/${path}`;
+  if (raw.includes(',')) raw = raw.split(',')[0].trim();
+  // Strip stray quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+  if (!raw) return "";
+
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const backendBase = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  // Map any 'public/' segments to '/storage/'
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+  p = p.replace(/^(?:\/storage\/)+/i, '/storage/').replace(/\/{2,}/g, '/');
+  // Already a storage path
+  if (/^\/storage\//i.test(p)) return `${backendBase}${p}`;
+  // Known public disk dirs -> prefix storage
+  if (/^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p)) {
+    return `${backendBase}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
   }
-  
-  // Default fallback
-  return `${backendBase}/${path}`;
+  // Fallback: assume organization context -> /storage/etablissements/{basename}
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+  return `${backendBase}/storage/etablissements/${encBn}`;
 }
 
 const OrganizationDetail = () => {
@@ -213,6 +225,15 @@ const OrganizationDetail = () => {
           {/* Compact Hero Section */}
           <div className="relative h-64 bg-gradient-to-br from-blue-50 to-indigo-100 overflow-hidden">
             {(() => {
+              const displayOrgName = (
+                organization.nom_clinique ||
+                organization.nom_pharmacie ||
+                organization.nom_parapharmacie ||
+                organization.nom_centre ||
+                organization.nom_labo ||
+                organization.org_name ||
+                organization.name
+              );
               // Parse gallery data if it's a string
               let galleryImages = organization.gallery;
               if (typeof galleryImages === 'string') {
@@ -230,7 +251,7 @@ const OrganizationDetail = () => {
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ duration: 0.6 }}
                     src={resolveImageUrl(galleryImages[currentImageIndex])}
-                    alt={organization.name}
+                    alt={displayOrgName}
                     className="w-full h-full object-cover"
                     onError={(e) => {
                       // Fallback to default images
@@ -287,9 +308,22 @@ const OrganizationDetail = () => {
                     </span>
                   </div>
                 </div>
-                <h1 className="text-2xl font-bold text-gray-900 mb-1 leading-tight">
-                  {organization.name}
-                </h1>
+                {(() => {
+                  const displayOrgName = (
+                    organization.nom_clinique ||
+                    organization.nom_pharmacie ||
+                    organization.nom_parapharmacie ||
+                    organization.nom_centre ||
+                    organization.nom_labo ||
+                    organization.org_name ||
+                    organization.name
+                  );
+                  return (
+                    <h1 className="text-2xl font-bold text-gray-900 mb-1 leading-tight">
+                      {displayOrgName}
+                    </h1>
+                  );
+                })()}
                 {organization.location && (
                   <p className="text-gray-600 flex items-center text-sm">
                     <div className="bg-gray-100 rounded-full p-1 mr-2">
@@ -313,7 +347,20 @@ const OrganizationDetail = () => {
                     <div className="bg-slate-100 rounded-lg p-2 mr-3">
                       <FaStethoscope className="w-4 h-4 text-slate-600" />
                     </div>
-                    <h2 className="text-xl font-bold text-gray-900">À propos de {organization.name}</h2>
+                    {(() => {
+                      const displayOrgName = (
+                        organization.nom_clinique ||
+                        organization.nom_pharmacie ||
+                        organization.nom_parapharmacie ||
+                        organization.nom_centre ||
+                        organization.nom_labo ||
+                        organization.org_name ||
+                        organization.name
+                      );
+                      return (
+                        <h2 className="text-xl font-bold text-gray-900">À propos de {displayOrgName}</h2>
+                      );
+                    })()}
                   </div>
                   <div className="prose prose-gray max-w-none">
                     <p className="text-gray-700 text-base leading-relaxed mb-4">

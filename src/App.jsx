@@ -9,6 +9,7 @@ import DoctorProfile from './patient_folder/DoctorProfileDoctolib';
 import DoctolibDemo from './pages/DoctolibDemo';
 import RendezVous from './patient_folder/RendezVous';
 import APITest from './pages/APITest';
+import ProfileImageTest from './pages/ProfileImageTest';
 import OrganizationDetail from "./patient_folder/OrganizationDetail";
 import Profile from "./patient_folder/Profile";
 import DocAcceuil from "./ProfessionalAccount/DocAcceuil";
@@ -55,6 +56,7 @@ function App() {
         
         {/* API Test page - accessible to all */}
         <Route path="/api-test" element={<APITest />} />
+        <Route path="/image-test" element={<ProfileImageTest />} />
         
         {/* Rendez-vous booking page - accessible to all */}
         <Route path="/rendez-vous/:doctorSlug" element={<RendezVous />} />

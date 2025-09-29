@@ -78,13 +78,46 @@ function AnnouncementsFeed() {
     return new Date(dateString).toLocaleDateString(undefined, options);
   };
 
-  // Function to resolve image URL
+  // Function to resolve image URL (robust)
   const resolveImageUrl = (path) => {
     if (!path) return "";
-    if (/^https?:\/\//i.test(path)) return path;
-    const base = (process.env.REACT_APP_API_BASE || "").replace(/\/+$/, "");
-    const origin = base || window.location.origin.replace(/(:\d+)?$/, ":8000");
-    return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+    let raw = String(path).replace(/\\/g, "/").trim();
+    // Allow local previews
+    if (/^(blob:|data:)/i.test(raw)) return raw;
+    // If JSON array or CSV string is passed, use the first entry
+    if (raw[0] === '[') {
+      try {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
+      } catch (_) {}
+    }
+    if (raw.includes(',')) raw = raw.split(',')[0].trim();
+    // Strip stray wrapping quotes/brackets
+    raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+    if (!raw) return '';
+    // Absolute or protocol-relative
+    if (/^(https?:)?\/\//i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+    const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+    const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+    let p = raw.startsWith('/') ? raw : `/${raw}`;
+    // Map Laravel public to storage
+    if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+    if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+    // Collapse duplicate storage prefixes and slashes
+    p = p.replace(/^(?:\/storage\/)+/i, '/storage/').replace(/\/{2,}/g, '/');
+    // If already /storage, return absolute
+    if (/^\/storage\//i.test(p)) return `${origin}${p}`;
+    // Known upload dirs -> serve via /storage
+    if (/^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p)) {
+      return `${origin}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
+    }
+    // Fallback: map to /storage/imgs/{basename}
+    const clean = p.split('#')[0].split('?')[0];
+    const parts = clean.split('/').filter(Boolean);
+    let bn = parts[parts.length - 1] || '';
+    bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+    const encBn = encodeURIComponent(bn);
+    return `${origin}/storage/imgs/${encBn}`;
   };
 
   // Add this useEffect for auto-sliding images

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../api";
+
 import {
   FaStar,
   FaMapMarkerAlt,
@@ -14,10 +15,27 @@ import {
 
 function resolveImageUrl(path) {
   if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
+  // Allow absolute and local preview URLs
+  if (/^(https?:|blob:|data:)/i.test(String(path))) return String(path);
   const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(/\/api\/?$/, "");
   const origin = baseFromEnv || `${window.location.protocol}//${window.location.hostname}:8000`;
-  return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  let p = (typeof path === 'string' ? path : String(path)).replace(/\\/g, '/');
+  p = p.startsWith('/') ? p : `/${p}`;
+  // Map Laravel public disk segments to /storage
+  if (/^\/public\//i.test(p)) {
+    p = `/storage/${p.replace(/^\/public\//i, '')}`;
+  }
+  if (/^\/storage\/public\//i.test(p)) {
+    p = `/storage/${p.replace(/^\/storage\/public\//i, '')}`;
+  }
+  // If path points to known storage subfolders but lacks '/storage', prefix it
+  if (!p.startsWith('/storage/')) {
+    const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p);
+    if (needsStoragePrefix) {
+      p = `/storage${p}`;
+    }
+  }
+  return `${origin}${p}`;
 }
 
 const DoctorDetail = () => {

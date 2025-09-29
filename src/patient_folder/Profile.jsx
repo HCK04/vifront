@@ -34,18 +34,52 @@ import api from "../api";
 import { BsExclamationCircleFill } from "react-icons/bs";
 import { GiMedicines, GiMedicalDrip } from "react-icons/gi";
 import { AiOutlinePlus, AiOutlineMinus } from "react-icons/ai";
+import SantePanel from "./components/SantePanel";
 
 function resolveImageUrl(path) {
   if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(
-    /\/api\/?$/,
-    ""
-  );
-  const origin =
-    baseFromEnv ||
-    `${window.location.protocol}//${window.location.hostname}:8000`;
-  return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  let raw = String(path).replace(/\\/g, "/").trim();
+  // Allow local previews
+  if (/^(blob:|data:)/i.test(raw)) return raw;
+  // Absolute or protocol-relative
+  if (/^(https?:)?\/\//i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  // If JSON array or CSV string is passed, use the first entry
+  if (raw[0] === '[') {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
+    } catch (_) {}
+  }
+  if (raw.includes(',')) raw = raw.split(',')[0].trim();
+  // Strip stray wrapping quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+  if (!raw) return '';
+
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  // Map Laravel public to storage
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+  // Collapse duplicate storage prefixes and slashes
+  p = p.replace(/^(?:\/storage\/)+/i, '/storage/').replace(/\/{2,}/g, '/');
+
+  // If already /storage path, return absolute
+  if (/^\/storage\//i.test(p)) return `${origin}${p}`;
+
+  // Known upload dirs we serve via /storage
+  if (/^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p)) {
+    return `${origin}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
+  }
+
+  // Fallback: map to /storage/imgs/{basename}
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+  return `${origin}/storage/imgs/${encBn}`;
 }
 
 const Profile = () => {
@@ -65,7 +99,10 @@ const Profile = () => {
   const [qrCode, setQrCode] = useState(null);
   const [showQrCode, setShowQrCode] = useState(false);
   const [generatingQr, setGeneratingQr] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('profil');
 
   
 
@@ -166,6 +203,23 @@ const Profile = () => {
       .filter(Boolean);
   };
 
+  const onDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.delete('/user');
+      toast.success('Votre compte a été supprimé avec succès.');
+      try { localStorage.removeItem('token'); } catch (_) {}
+      try { navigate('/'); } catch (_) {}
+      window.location.href = '/';
+    } catch (e) {
+      const msg = e?.response?.data?.message || e?.response?.data?.error || "Échec de la suppression du compte";
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
   // Load current profile
   useEffect(() => {
     const load = async () => {
@@ -214,6 +268,18 @@ const Profile = () => {
           allergies: allergiesArray,
           chronic_diseases: chronicArray,
         });
+
+        // Fallback: if phone wasn't present on /user/profile, fetch /user as a secondary source
+        if (!data?.phone) {
+          try {
+            const { data: userOnly } = await api.get('/user');
+            if (userOnly?.phone) {
+              setForm(prev => ({ ...prev, phone: userOnly.phone }));
+            }
+          } catch (_) {
+            // ignore fallback errors
+          }
+        }
 
         // Set profile image if available
         const profileImage = profile.profile_image || "";
@@ -504,40 +570,101 @@ const Profile = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <FaSpinner className="animate-spin text-blue-600 w-8 h-8" />
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/20 to-indigo-50/20">
+        <div className="max-w-6xl mx-auto p-4 animate-pulse">
+          <div className="inline-flex items-center gap-2 mb-4">
+            <div className="h-8 w-8 rounded-full bg-slate-200" />
+            <div className="h-4 w-24 bg-slate-200 rounded-full" />
+          </div>
+          <div className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-md border border-slate-100 p-6">
+            <div className="flex items-center gap-6 mb-6 pb-6 border-b">
+              <div className="w-20 h-20 rounded-full bg-slate-200" />
+              <div className="flex-1 space-y-3">
+                <div className="h-4 w-1/3 bg-slate-200 rounded" />
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="h-3 w-full bg-slate-200 rounded" />
+                  <div className="h-3 w-full bg-slate-200 rounded" />
+                  <div className="h-3 w-full bg-slate-200 rounded" />
+                  <div className="h-3 w-full bg-slate-200 rounded" />
+                </div>
+              </div>
+            </div>
+            <div className="h-9 w-56 bg-slate-200 rounded mb-4" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="h-10 bg-slate-200 rounded" />
+              <div className="h-10 bg-slate-200 rounded" />
+              <div className="h-10 bg-slate-200 rounded" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/20 to-indigo-50/20">
       <div className="max-w-6xl mx-auto p-4">
         <button
           onClick={() => navigate(-1)}
-          className="mb-4 flex items-center text-gray-600 hover:text-blue-600 transition-colors"
+          className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-slate-200 shadow-sm text-gray-700 hover:bg-white hover:text-blue-700 transition-all"
         >
           <FaArrowLeft className="mr-2" />
           Retour
         </button>
 
-        <div className="bg-white rounded-xl shadow-sm p-6">
+        <div className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-md p-6 border border-slate-100">
           {/* Header with Avatar and Basic Info */}
           <div className="flex items-center gap-6 mb-6 pb-6 border-b">
             <div className="relative">
-              <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden border-2 border-gray-200">
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={form.name || "Profil"}
-                    className="w-full h-full object-cover rounded-full"
-                  />
-                ) : (
-                  <span className="text-xl font-bold text-gray-400">
-                    {form.name?.charAt(0)?.toUpperCase() || "U"}
-                  </span>
-                )}
+              <div className="p-[2px] rounded-full bg-gradient-to-br from-blue-500 to-indigo-500">
+                <div className="w-20 h-20 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-sm">
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={form.name || "Profil"}
+                      className="w-full h-full object-cover rounded-full"
+                    />
+                  ) : (
+                    <span className="text-xl font-bold text-gray-400">
+                      {form.name?.charAt(0)?.toUpperCase() || "U"}
+                    </span>
+                  )}
+
+          {/* Delete Confirmation Modal */}
+          {showDeleteConfirm && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white p-6 rounded-2xl shadow-xl max-w-md w-full mx-4">
+                <div className="text-center">
+                  <div className="mx-auto mb-3 w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
+                    <FaTrash className="text-red-600" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">Supprimer mon profil</h3>
+                  <p className="text-sm text-gray-600">
+                    Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est <span className="font-semibold text-gray-800">irréversible</span>.
+                  </p>
+                </div>
+                <div className="mt-6 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(false)}
+                    className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDeleteAccount}
+                    disabled={deleting}
+                    className="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-60"
+                  >
+                    {deleting ? 'Suppression...' : 'Supprimer définitivement'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+                </div>
               </div>
               <button
                 onClick={onPickImage}
@@ -575,7 +702,7 @@ const Profile = () => {
                 </div>
                 <div className="flex items-center text-gray-600">
                   <FaPhone className="mr-2 text-green-500 text-xs" />
-                  {form.phone || "Téléphone non renseigné"}
+                  {form.phone || user?.phone || "Téléphone non renseigné"}
                 </div>
                 <div className="flex items-center text-gray-600">
                   <FaCalendarAlt className="mr-2 text-purple-500 text-xs" />
@@ -589,9 +716,38 @@ const Profile = () => {
             </div>
           </div>
 
+          {/* Tabs */}
+          <div className="mb-4">
+            <div className="inline-flex bg-slate-100/80 p-1 rounded-lg shadow-inner">
+              <button
+                type="button"
+                onClick={() => setActiveTab('profil')}
+                className="relative px-4 py-2 text-sm font-medium rounded-md text-gray-600 hover:text-blue-700 transition-colors"
+              >
+                {activeTab === 'profil' && (
+                  <motion.span layoutId="activeTabPill" className="absolute inset-0 bg-white rounded-md shadow-sm" />
+                )}
+                <span className={`relative z-10 ${activeTab === 'profil' ? 'text-blue-700' : ''}`}>Informations</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('sante')}
+                className="relative px-4 py-2 text-sm font-medium rounded-md text-gray-600 hover:text-blue-700 transition-colors"
+              >
+                {activeTab === 'sante' && (
+                  <motion.span layoutId="activeTabPill" className="absolute inset-0 bg-white rounded-md shadow-sm" />
+                )}
+                <span className={`relative z-10 ${activeTab === 'sante' ? 'text-blue-700' : ''}`}>Santé</span>
+              </button>
+            </div>
+          </div>
+
+          {activeTab === 'profil' && (
+          <>
           {/* Compact Form Fields */}
           <form onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 hover:bg-white transition-colors">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
                   <FaUser className="inline mr-1 text-xs" />
@@ -686,125 +842,53 @@ const Profile = () => {
                 </select>
               </div>
             </div>
-
+            </div>
             {/* Password Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  <FaLock className="inline mr-1 text-xs" />
-                  Nouveau mot de passe
-                </label>
-                <div className="relative">
+            <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 hover:bg-white transition-colors">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    <FaLock className="inline mr-1 text-xs" />
+                    Nouveau mot de passe
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition pr-10"
+                      placeholder="Laisser vide pour ne pas changer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      {showPassword ? <FaEyeSlash /> : <FaEye />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    <FaLock className="inline mr-1 text-xs" />
+                    Confirmer le mot de passe
+                  </label>
                   <input
                     type={showPassword ? "text" : "password"}
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition pr-10"
-                    placeholder="Laisser vide pour ne pas changer"
+                    value={form.password_confirmation}
+                    onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                    placeholder="Confirmer le nouveau mot de passe"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <FaEyeSlash /> : <FaEye />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  <FaLock className="inline mr-1 text-xs" />
-                  Confirmer le mot de passe
-                </label>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={form.password_confirmation}
-                  onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                  placeholder="Confirmer le nouveau mot de passe"
-                />
-              </div>
-            </div>
-
-            {/* Medical Information */}
-            <div className="pt-4 border-t">
-              <h3 className="text-sm font-semibold text-gray-800 mb-3 flex items-center">
-                <FaNotesMedical className="mr-2 text-blue-500" />
-                Informations médicales
-              </h3>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Allergies */}
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-2">
-                    <FaAllergies className="inline mr-1 text-red-500 text-xs" />
-                    Allergies
-                  </label>
-                  <div className="space-y-2 max-h-32 overflow-y-auto">
-                    {allergiesOptions.map((allergy) => (
-                      <label key={allergy.value} className="flex items-center text-xs">
-                        <input
-                          type="checkbox"
-                          checked={form.allergies.includes(allergy.value)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setForm({
-                                ...form,
-                                allergies: [...form.allergies, allergy.value]
-                              });
-                            } else {
-                              setForm({
-                                ...form,
-                                allergies: form.allergies.filter(a => a !== allergy.value)
-                              });
-                            }
-                          }}
-                          className="mr-2 rounded"
-                        />
-                        {allergy.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Chronic Diseases */}
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-2">
-                    <GiMedicines className="inline mr-1 text-orange-500 text-xs" />
-                    Maladies chroniques
-                  </label>
-                  <div className="space-y-2 max-h-32 overflow-y-auto">
-                    {chronicDiseasesOptions.map((disease) => (
-                      <label key={disease.value} className="flex items-center text-xs">
-                        <input
-                          type="checkbox"
-                          checked={form.chronic_diseases.includes(disease.value)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setForm({
-                                ...form,
-                                chronic_diseases: [...form.chronic_diseases, disease.value]
-                              });
-                            } else {
-                              setForm({
-                                ...form,
-                                chronic_diseases: form.chronic_diseases.filter(d => d !== disease.value)
-                              });
-                            }
-                          }}
-                          className="mr-2 rounded"
-                        />
-                        {disease.label}
-                      </label>
-                    ))}
-                  </div>
                 </div>
               </div>
             </div>
+
+            
 
             {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t">
+            <div className="flex flex-col sm:flex-row gap-3 mt-4">
               <motion.button
                 type="submit"
                 disabled={saving}
@@ -835,6 +919,17 @@ const Profile = () => {
                 )}
                 {generatingQr ? "Génération..." : "Générer QR Code"}
               </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setShowDeleteConfirm(true)}
+                className="bg-gradient-to-r from-red-600 to-rose-600 text-white px-6 py-2 rounded-lg hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 text-sm font-medium"
+              >
+                <FaTrash />
+                Supprimer mon profil
+              </motion.button>
             </div>
           </form>
 
@@ -843,7 +938,7 @@ const Profile = () => {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-6 p-4 bg-gray-50 rounded-lg text-center"
+              className="mt-6 p-6 bg-white rounded-xl border border-slate-100 shadow-sm text-center"
             >
               <h3 className="text-sm font-semibold text-gray-800 mb-3">
                 Votre QR Code Personnel
@@ -858,6 +953,18 @@ const Profile = () => {
                 <FaDownload />
                 Télécharger
               </button>
+            </motion.div>
+          )}
+          </>
+          )}
+
+          {activeTab === 'sante' && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 hover:bg-white transition-colors"
+            >
+              <SantePanel />
             </motion.div>
           )}
         </div>

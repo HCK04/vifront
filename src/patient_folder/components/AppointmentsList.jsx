@@ -151,11 +151,6 @@ const AppointmentsList = () => {
                 <td className="px-4 py-3">
                   <div className="flex flex-col">
                     <span className="font-medium">{appointment.doctor_name}</span>
-                    {appointment.is_organization_appointment && (
-                      <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full inline-block w-fit mt-1">
-                        Organisation
-                      </span>
-                    )}
                     {appointment.provider_type && appointment.provider_type !== 'organization' && (
                       <span className="text-xs text-gray-500 capitalize">{appointment.provider_type}</span>
                     )}

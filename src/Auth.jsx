@@ -561,8 +561,18 @@ function Auth({ allowedCategories = null }) {
           // Get role from backend response
           const roleName =
             res.data.user.role?.name || res.data.user.role_name || "";
-          
-          
+
+          // If a safe 'next' parameter is present and user is a patient, honor it
+          try {
+            const params = new URLSearchParams(location.search || "");
+            const nextParam = params.get("next");
+            const isSafe = typeof nextParam === 'string' && nextParam.startsWith('/') && !nextParam.startsWith('//');
+            if (roleName === 'patient' && isSafe) {
+              window.location.href = nextParam;
+              return;
+            }
+          } catch (_) {}
+
           if (res.data.user.id === 11) {
             window.location.href = "/admin";
           } else if (

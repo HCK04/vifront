@@ -4,7 +4,7 @@ import axios from 'axios';
 const DEFAULT_BASE_URL =
   process.env.REACT_APP_API_URL ||
   (process.env.NODE_ENV === 'production'
-    ? 'https://api.vi-santé.com/api'
+    ? 'https://api.xn--vi-sant-hya.com/api'
     : 'http://localhost:8000/api');
 
 // Create a direct axios instance without any path modifications
@@ -79,4 +79,17 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+// Convenience helper methods
+// Delete the authenticated user's professional/organization profile row
+api.deleteProfessionalProfile = () => api.delete('/professional/profile');
+
+// Delete a specific organization profile by owner/admin (id = user id)
+api.deleteOrganizationProfile = (id) => api.delete(`/organizations/${encodeURIComponent(id)}`);
+
+// Universal: delete any pro/org profile rows for a given user id (owner or admin)
+api.deleteProfileById = (id) => api.delete(`/profiles/${encodeURIComponent(id)}`);
+
+// Permanently delete the authenticated user account (irreversible)
+api.deleteSelfAccount = () => api.delete('/user');
 

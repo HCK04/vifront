@@ -36,6 +36,94 @@ import {
   FaSignOutAlt,
 } from "react-icons/fa";
 
+// Resolve backend storage/image URLs to absolute URL (works in dev and production)
+const resolveMediaUrl = (path) => {
+  if (!path) return '';
+  let p = typeof path === 'string' ? path : String(path);
+  p = p.trim().replace(/\\/g, '/');
+  if (!p) return '';
+  // Absolute URL (http, https, protocol-relative)
+  if (/^(https?:)?\/\//i.test(p)) return p.startsWith('//') ? `${window.location.protocol}${p}` : p;
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+  // Ensure a single leading slash
+  if (!p.startsWith('/')) p = `/${p}`;
+  // Map Laravel public disk segments to /storage
+  if (/^\/public\//i.test(p)) {
+    p = p.replace(/^\/public\//i, '/storage/');
+  }
+  if (/^\/storage\/public\//i.test(p)) {
+    p = p.replace(/^\/storage\/public\//i, '/storage/');
+  }
+  // If already under /storage, return absolute
+  if (/^\/storage\//i.test(p) || /\/storage\//i.test(p)) {
+    return `${origin}${p}`;
+  }
+  // Common public disk folders we want to serve from /storage
+  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p);
+  if (needsStoragePrefix) {
+    return `${origin}/storage${p}`;
+  }
+  // Fallback: assume directly under public
+  return `${origin}${p}`;
+};
+
+// Pick the best available profile picture path from a user/org payload
+const pickProfileImageSrc = (obj) => {
+  if (!obj) return '';
+  const asStringPath = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string') return val.trim();
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        const s = asStringPath(item);
+        if (s) return s;
+      }
+      return '';
+    }
+    if (typeof val === 'object') {
+      const candidates = [val.url, val.path, val.src, val.image, val.file, val[0]];
+      for (const c of candidates) {
+        const s = asStringPath(c);
+        if (s) return s;
+      }
+      try {
+        const str = String(val);
+        if (str && str !== '[object Object]') return str;
+      } catch (_) {}
+      return '';
+    }
+    return '';
+  };
+  const parseArrayish = (val) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return [];
+      try { const parsed = JSON.parse(s); return Array.isArray(parsed) ? parsed : []; } catch (_) {
+        return s.includes(',') ? s.split(',').map((x) => x.trim()).filter(Boolean) : [s];
+      }
+    }
+    return [];
+  };
+  const candidates = [
+    obj.profile_image,
+    obj.etablissement_image,
+    obj.clinic_image,
+    obj.logo,
+    obj.avatar,
+    obj.photo,
+    ...parseArrayish(obj.imgs),
+    ...parseArrayish(obj.gallery),
+  ]
+    .map(asStringPath)
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter(Boolean);
+  if (candidates.length === 0) return '';
+  return resolveMediaUrl(candidates[0]);
+};
+
 // Smooth scroll helpers
 const scrollToServices = () =>
   document.getElementById("services")?.scrollIntoView({ behavior: "smooth" });
@@ -356,6 +444,8 @@ function Acceuil() {
   const [isScrolled, setIsScrolled] = useState(false);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
+  const orgCacheRef = useRef({});
+  const [orgCacheTick, setOrgCacheTick] = useState(0);
 
   // Handle logout
   const handleLogout = () => {
@@ -570,6 +660,19 @@ function Acceuil() {
           console.error("Error details:", usersError.response?.data || usersError.message);
         }
         
+        // Also fetch dedicated organizations endpoint to get proper nom_* fields
+        try {
+          const orgsRes = await api.get("/organizations", { params: { include_unverified: true } });
+          const orgs = Array.isArray(orgsRes.data?.data) ? orgsRes.data.data : 
+                       Array.isArray(orgsRes.data) ? orgsRes.data : [];
+          if (Array.isArray(orgs) && orgs.length) {
+            // Merge organizations; prefer org objects later in suggestions
+            allEstablishments = orgs;
+          }
+        } catch (orgsError) {
+          console.warn("/organisations not available or failed:", orgsError.response?.data || orgsError.message);
+        }
+        
         // Log if no data found - need to check backend endpoints
         if (medicalStaff.length === 0 && allEstablishments.length === 0) {
           console.error("No data found from any API endpoints. Check backend routes and database connection.");
@@ -590,6 +693,59 @@ function Acceuil() {
     fetchData();
   }, []);
 
+  // Heuristic to detect personal names (not establishments)
+  const looksLikePersonName = (s) => {
+    if (!s || typeof s !== 'string') return false;
+    const lower = s.toLowerCase();
+    const orgMarkers = ['clinique','pharmacie','parapharmacie','laboratoire','labo','centre','hopital','hospital','cabinet'];
+    if (orgMarkers.some((m) => lower.includes(m))) return false;
+    const parts = s.trim().split(/\s+/);
+    return parts.length >= 2; // 2+ words -> likely a person
+  };
+
+  // Opportunistically enrich organization display names for top candidates
+  useEffect(() => {
+    if (!searchQuery) return;
+    const orgRoles = [
+      'clinique','clinic','pharmacie','pharmacy','parapharmacie','centre','centre_radiologie',
+      'hospital','hopital','laboratory','laboratoire','labo_analyse','organization'
+    ];
+    const allUsers = [...establishments, ...doctors];
+    const uniqueUsers = allUsers.filter((user, index, self) => 
+      user && self.findIndex((u) => u && u.id === user.id) === index
+    );
+    const candidates = uniqueUsers
+      .filter((user) => {
+        const roleName = user?.role?.name || user?.role || user?.type || user?.role_name || '';
+        const roleStr = typeof roleName === 'string' ? roleName.toLowerCase() : '';
+        const typeStr = typeof user?.type === 'string' ? user.type.toLowerCase() : '';
+        const isOrg = orgRoles.includes(roleStr) || orgRoles.includes(typeStr);
+        if (!isOrg) return false;
+        const hasOrgName = !!(user.nom_clinique || user.nom_pharmacie || user.nom_parapharmacie || user.nom_centre || user.nom_labo || user.org_name || user.organization_name || user.organisation_name);
+        if (hasOrgName) return false;
+        const cached = orgCacheRef.current[user.id];
+        if (cached && (cached.nom_clinique || cached.nom_pharmacie || cached.nom_parapharmacie || cached.nom_centre || cached.nom_labo || cached.org_name || cached.name)) return false;
+        return looksLikePersonName(user.name || '');
+      })
+      .slice(0, 8);
+
+    if (candidates.length === 0) return;
+
+    const controller = new AbortController();
+    Promise.allSettled(
+      candidates.map((c) => api.get(`/organizations/${c.id}`, { signal: controller.signal, params: { include_unverified: true } }))
+    ).then((results) => {
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled' && res.value?.data) {
+          orgCacheRef.current[candidates[idx].id] = res.value.data;
+        }
+      });
+      setOrgCacheTick((t) => t + 1);
+    }).catch(() => {})
+    
+    return () => controller.abort();
+  }, [searchQuery, establishments, doctors]);
+
   // Enhanced search suggestions logic with comprehensive profile matching
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -597,7 +753,8 @@ function Acceuil() {
         const query = searchQuery.toLowerCase();
         const suggestions = [];
         // Combine all users and remove duplicates by ID
-        const allUsers = [...doctors, ...establishments];
+        // Prefer organizations first so org-enriched objects (with nom_*) win
+        const allUsers = [...establishments, ...doctors];
         const uniqueUsers = allUsers.filter((user, index, self) => 
           user && self.findIndex(u => u && u.id === user.id) === index
         );
@@ -625,17 +782,18 @@ function Acceuil() {
                  city.includes(query);
           
           return matches;
-        }).slice(0, 8);
+        }).slice(0, 40);
         
         matchingUsers.forEach(user => {
           let category = 'Professionnel';
           let icon = 'doctor';
           let title = '';
-          
-          // Determine category and icon based on role
-          const userRoleName = user.role?.name || user.role || '';
+
+          // Determine category and icon based on role (fallback to type)
+          const userRoleName = user.role?.name || user.role || user.type || user.role_name || '';
           const userRoleStr = typeof userRoleName === 'string' ? userRoleName.toLowerCase() : '';
-          
+          const userTypeStr = typeof user?.type === 'string' ? user.type.toLowerCase() : '';
+
           if (userRoleStr === 'doctor' || userRoleStr === 'medecin') {
             category = 'Médecin';
             icon = 'doctor';
@@ -661,8 +819,15 @@ function Acceuil() {
           } else if (userRoleStr === 'hospital' || userRoleStr === 'hopital') {
             category = 'Hôpital';
             icon = 'hospital';
-          } else if (userRoleStr === 'laboratory' || userRoleStr === 'laboratoire') {
+          } else if (
+            userRoleStr === 'laboratory' ||
+            userRoleStr === 'laboratoire' ||
+            userRoleStr === 'labo_analyse'
+          ) {
             category = 'Laboratoire';
+            icon = 'lab';
+          } else if (userRoleStr === 'centre_radiologie') {
+            category = 'Centre de radiologie';
             icon = 'lab';
           } else {
             // Use role as category for other types
@@ -671,12 +836,59 @@ function Acceuil() {
             icon = 'doctor';
             title = '';
           }
-          
-          // Use actual profile data from users table
+
+          // Prefer establishment name for organizations
+          const orgRoles = [
+            'clinique',
+            'clinic',
+            'pharmacie',
+            'pharmacy',
+            'parapharmacie',
+            'centre',
+            'centre_radiologie',
+            'hospital',
+            'hopital',
+            'laboratory',
+            'laboratoire',
+            'labo_analyse',
+            'organization',
+            'organisation',
+          ];
+          const isOrganization = orgRoles.includes(userRoleStr) || orgRoles.includes(userTypeStr);
+
           const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-          const displayName = fullName || user.name || category;
-          const finalName = title ? `${title} ${displayName}` : displayName;
-          
+          const cachedOrg = orgCacheRef.current[user.id] || {};
+          const orgName =
+            user.nom_clinique ||
+            user.nom_pharmacie ||
+            user.nom_parapharmacie ||
+            user.nom_centre ||
+            user.nom_labo ||
+            user.org_name ||
+            user.organization_name ||
+            user.organisation_name ||
+            cachedOrg.nom_clinique ||
+            cachedOrg.nom_pharmacie ||
+            cachedOrg.nom_parapharmacie ||
+            cachedOrg.nom_centre ||
+            cachedOrg.nom_labo ||
+            cachedOrg.org_name ||
+            cachedOrg.name ||
+            (isOrganization ? user.name : null);
+
+          const baseName = isOrganization ? (orgName || user.name || category) : (fullName || user.name || category);
+          const finalName = (!isOrganization && title) ? `${title} ${baseName}` : baseName;
+
+          const usedOrgName = Boolean(isOrganization && orgName);
+          // If this is an organization but we still only have a personal-looking name and no cached org data yet, skip for now
+          if (isOrganization && !usedOrgName) {
+            const hasCached = Boolean(cachedOrg && (cachedOrg.nom_clinique || cachedOrg.nom_pharmacie || cachedOrg.nom_parapharmacie || cachedOrg.nom_centre || cachedOrg.nom_labo || cachedOrg.org_name || cachedOrg.name));
+            const personalLike = looksLikePersonName(user.name || '');
+            if (!hasCached && personalLike) {
+              return; // skip this suggestion until enrichment fills org name
+            }
+          }
+
           suggestions.push({
             name: finalName,
             specialty: user.specialite || user.specialty || category,
@@ -684,8 +896,29 @@ function Acceuil() {
             category: category,
             type: icon,
             id: user.id,
-            profile: user
+            profile: user,
+            isOrganization,
+            usedOrgName,
           });
+        });
+        // Sort: orgs with establishment names first, then orgs, then prefix match, then position, then alpha
+        suggestions.sort((a, b) => {
+          const aOrgName = a.usedOrgName ? 1 : 0;
+          const bOrgName = b.usedOrgName ? 1 : 0;
+          if (bOrgName - aOrgName !== 0) return bOrgName - aOrgName;
+          const aOrg = a.isOrganization ? 1 : 0;
+          const bOrg = b.isOrganization ? 1 : 0;
+          if (bOrg - aOrg !== 0) return bOrg - aOrg;
+          const q = (searchQuery || '').toLowerCase();
+          const aName = (a.name || '').toLowerCase();
+          const bName = (b.name || '').toLowerCase();
+          const aStarts = aName.startsWith(q) ? 1 : 0;
+          const bStarts = bName.startsWith(q) ? 1 : 0;
+          if (bStarts - aStarts !== 0) return bStarts - aStarts;
+          const aIdx = aName.indexOf(q);
+          const bIdx = bName.indexOf(q);
+          if (aIdx !== bIdx) return aIdx - bIdx;
+          return a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
         });
         
         setSearchSuggestions(suggestions);
@@ -697,7 +930,7 @@ function Acceuil() {
     }, 150); // Reduced debounce for faster response
     
     return () => clearTimeout(timeoutId);
-  }, [searchQuery, doctors, establishments]);
+  }, [searchQuery, doctors, establishments, orgCacheTick]);
 
   // Handle search functionality
   const handleSearch = (e) => {
@@ -1004,11 +1237,11 @@ function Acceuil() {
             </div>
 
             {/* Search Section */}
-            <div className="max-w-5xl mx-auto px-4">
+            <div className="max-w-6xl mx-auto px-4">
               <form onSubmit={handleSearch} className="relative">
                 <div className="bg-white rounded-2xl sm:rounded-full shadow-xl p-3 sm:p-2 sm:pl-4 sm:pr-2 border border-gray-100 flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-2 focus-within:ring-2 focus-within:ring-blue-500">
                   {/* Search Input */}
-                  <div className="relative flex-1 min-w-0 md:min-w-[200px] search-container">
+                  <div className="relative md:flex-[2] flex-1 min-w-0 md:min-w-[360px] search-container">
                     <div className="relative flex items-center">
                       <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
                         <FaSearch className="h-5 w-5" />
@@ -1035,20 +1268,48 @@ function Acceuil() {
                             onClick={() => {
                               if (suggestion.id) {
                                 const nameSlug = createSlug(suggestion.name);
-                                localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: suggestion.id, name: suggestion.name}));
-                                navigate(`/recherche/profil/${nameSlug}?id=${suggestion.id}`);
+                                const roleRaw = suggestion.profile?.type || suggestion.profile?.role_name || (typeof suggestion.profile?.role === 'string' ? suggestion.profile?.role : (suggestion.profile?.role?.name || ''));
+                                const roleStr = (roleRaw || '').toString().toLowerCase();
+                                try { localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: suggestion.id, name: suggestion.name, type: roleStr})); } catch (_) {}
+                                const url = `/recherche/profil/${nameSlug}?id=${encodeURIComponent(suggestion.id)}${roleStr ? `&type=${encodeURIComponent(roleStr)}` : ''}`;
+                                navigate(url);
                               } else {
                                 setSearchQuery(suggestion.name);
                                 setShowSearchSuggestions(false);
                               }
                             }}
                           >
-                            <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
-                              <FaUserMd className="h-5 w-5 text-blue-600" />
-                            </div>
+                            {(() => {
+              const cachedOrg = orgCacheRef.current[suggestion.id] || {};
+              const imgSrc = pickProfileImageSrc({ ...(suggestion.profile || {}), ...(cachedOrg || {}) });
+              return imgSrc ? (
+                <img
+                  src={imgSrc}
+                  alt={suggestion.name}
+                  className="flex-shrink-0 w-10 h-10 rounded-full object-cover"
+                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
+                />
+              ) : (
+                <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
+                  <FaUserMd className="h-5 w-5 text-blue-600" />
+                </div>
+              );
+            })()}
                             <div className="flex-grow min-w-0">
-                              <div className="font-medium text-gray-900 truncate">{suggestion.name}</div>
-                              <div className="text-sm text-gray-500 truncate">{suggestion.specialty}</div>
+                              <div
+                                className="font-medium text-gray-900 break-words"
+                                style={{
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                {suggestion.name}
+                              </div>
+                              {suggestion.specialty && (!suggestion.category || String(suggestion.specialty).toLowerCase().trim() !== String(suggestion.category).toLowerCase().trim()) && (
+                                <div className="text-sm text-gray-500 truncate">{suggestion.specialty}</div>
+                              )}
                               {suggestion.location && (
                                 <div className="text-xs text-gray-400 flex items-center gap-1 truncate">
                                   <FaMapMarkerAlt className="h-3 w-3 flex-shrink-0" />

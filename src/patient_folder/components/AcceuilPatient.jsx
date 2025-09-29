@@ -85,19 +85,51 @@ import RendezVousCard from "./RendezVousCard";
 import EditAppointmentForm from "./EditAppointmentForm";
 import DoctorAppointmentModal from "./DoctorAppointmentModal";
 
-// Hoisted helper: resolve relative storage URLs to absolute
+// Hoisted helper: resolve relative storage URLs to absolute (robust)
 function resolveImageUrl(path) {
   if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  // Derive backend origin from REACT_APP_API_URL (http://localhost:8000/api -> http://localhost:8000)
-  const baseFromEnv = (process.env.REACT_APP_API_URL || "").replace(
-    /\/api\/?$/,
-    ""
-  );
-  const origin =
-    baseFromEnv ||
-    `${window.location.protocol}//${window.location.hostname}:8000`;
-  return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  let raw = String(path).replace(/\\/g, "/").trim();
+  // Local previews
+  if (/^(blob:|data:)/i.test(raw)) return raw;
+  // Absolute or protocol-relative
+  if (/^(https?:)?\/\//i.test(raw)) return raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw;
+  // If JSON array or CSV string is passed, use the first entry
+  if (raw[0] === '[') {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
+    } catch (_) {}
+  }
+  if (raw.includes(',')) raw = raw.split(',')[0].trim();
+  // Strip stray wrapping quotes/brackets
+  raw = raw.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '');
+  if (!raw) return '';
+
+  const baseURL = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '');
+  const origin = baseURL || `${window.location.protocol}//${window.location.hostname}:8000`;
+
+  let p = raw.startsWith('/') ? raw : `/${raw}`;
+  // Map Laravel public to storage
+  if (/^\/public\//i.test(p)) p = p.replace(/^\/public\//i, '/storage/');
+  if (/^\/storage\/public\//i.test(p)) p = p.replace(/^\/storage\/public\//i, '/storage/');
+  // Collapse duplicate storage prefixes and slashes
+  p = p.replace(/^(?:\/storage\/)+/i, '/storage/').replace(/\/{2,}/g, '/');
+
+  // If already /storage path, return absolute
+  if (/^\/storage\//i.test(p)) return `${origin}${p}`;
+
+  // Known upload dirs we serve via /storage
+  if (/^\/(imgs|images|uploads|upload|profiles|professional|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|labo_analyse|laboratoire|radiologie|centre_radiologie|etablissement_images|gallery)\//i.test(p)) {
+    return `${origin}${(`/storage${p}`).replace(/\/{2,}/g, '/')}`;
+  }
+
+  // Fallback: map to /storage/imgs/{basename}
+  const clean = p.split('#')[0].split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  let bn = parts[parts.length - 1] || '';
+  bn = bn.replace(/^["']+/, '').replace(/["']+$/, '');
+  const encBn = encodeURIComponent(bn);
+  return `${origin}/storage/imgs/${encBn}`;
 }
 
 const SidebarButton = ({ active, icon, label, onClick }) => (
@@ -125,11 +157,6 @@ const navTabs = [
     key: "appointments",
     label: "Mes rendez-vous",
     icon: <FaCalendarAlt className="w-6 h-6" />,
-  },
-  {
-    key: "history",
-    label: "Historique",
-    icon: <FaHistory className="w-6 h-6" />,
   },
   {
     key: "family",
@@ -180,6 +207,7 @@ const AcceuilPatient = () => {
   const [error, setError] = useState(null);
   const [showAllFilters, setShowAllFilters] = useState(false);
   const [appointmentFilter, setAppointmentFilter] = useState("all");
+  const [appointmentSearch, setAppointmentSearch] = useState("");
   const [availableHours, setAvailableHours] = useState([]);
   const [editingAppointment, setEditingAppointment] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -609,13 +637,8 @@ const AcceuilPatient = () => {
                           <span className="font-medium text-blue-600">{appointment.time}</span>
                           {' • '}
                           <span className="font-medium">
-                            {appointment.is_organization_appointment ? appointment.doctor_name : `Dr. ${appointment.doctor_name}`}
+                            {appointment.doctor_name}
                           </span>
-                          {appointment.is_organization_appointment && (
-                            <span className="ml-2 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">
-                              Organisation
-                            </span>
-                          )}
                         </div>
                       </div>
                       <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shadow-sm">
@@ -702,23 +725,47 @@ const AcceuilPatient = () => {
   // Filter appointments based on selected filter
   const getFilteredAppointments = () => {
     const now = new Date();
-    
+    let list;
     switch (appointmentFilter) {
       case "upcoming":
-        return appointments.filter(apt => {
+        list = appointments.filter(apt => {
           const aptDate = new Date(apt.date + 'T' + apt.time);
-          return aptDate > now && apt.status !== 'canceled';
+          return aptDate > now && !['canceled','cancelled'].includes(apt.status);
         });
+        break;
       case "past":
-        return appointments.filter(apt => {
+        list = appointments.filter(apt => {
           const aptDate = new Date(apt.date + 'T' + apt.time);
-          return aptDate <= now && apt.status !== 'canceled';
+          return aptDate <= now && !['canceled','cancelled'].includes(apt.status);
         });
+        break;
       case "canceled":
-        return appointments.filter(apt => apt.status === 'canceled');
+        list = appointments.filter(apt => ['canceled','cancelled'].includes(apt.status));
+        break;
       default:
-        return appointments;
+        list = appointments.slice();
     }
+    const term = (appointmentSearch || '').toLowerCase().trim();
+    if (term) {
+      const startsWithAnyWord = (text) => {
+        const t = (text || '').toLowerCase();
+        if (!t) return false;
+        if (t.startsWith(term)) return true;
+        return t.split(/\s+|[.,;:!()\[\]{}\-_/\\]/).some(w => w && w.startsWith(term));
+      };
+      list = list.filter(a =>
+        startsWithAnyWord(a.doctor_name) ||
+        startsWithAnyWord(a.reason) ||
+        startsWithAnyWord(a.date) ||
+        startsWithAnyWord(a.time)
+      );
+    }
+    list.sort((a,b) => {
+      const ta = new Date(`${a.date}T${a.time}`).getTime() || 0;
+      const tb = new Date(`${b.date}T${b.time}`).getTime() || 0;
+      return tb - ta;
+    });
+    return list;
   };
 
   // Handle edit appointment
@@ -736,7 +783,7 @@ const AcceuilPatient = () => {
   const generateAppointmentQR = async (appointment) => {
     try {
       // Import QR code generator dynamically
-      const { generateUserQRCode } = await import('../utils/qrCodeGenerator');
+      const { generateUserQRCode } = await import('../../utils/qrCodeGenerator');
       
       // Create appointment data
       const appointmentData = {
@@ -892,20 +939,36 @@ const AcceuilPatient = () => {
             <FaCalendarAlt className="text-blue-600 mr-3" />
             Mes rendez-vous
           </h2>
+          {/* Search bar for appointments */}
+          <div className="mb-4 relative">
+            <input
+              type="text"
+              value={appointmentSearch}
+              onChange={(e) => setAppointmentSearch(e.target.value)}
+              placeholder="Rechercher un rendez-vous (médecin, motif, date, heure)"
+              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
           
           {/* Warning message */}
           <div className="bg-orange-50 border-l-4 border-orange-400 p-4 mb-6">
-            <div className="flex items-center">
-              <FaBell className="text-orange-400 mr-3" />
-              <div>
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center">
+                <FaBell className="text-orange-400 mr-3" />
                 <p className="text-sm text-orange-700">
                   <strong>Important:</strong> Veuillez présenter votre code QR lors de votre arrivée au rendez-vous.
                 </p>
               </div>
+              <a
+                href="/profile"
+                className="px-3 py-1.5 text-xs font-medium rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+              >
+                Voir mon QR
+              </a>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2 md:gap-4 mb-6">
+          <div className="flex flex-wrap gap-3 mb-6">
             {[
               { key: "all", label: "Tous", icon: FaCalendarAlt, desc: "Voir tous vos rendez-vous" },
               { key: "upcoming", label: "À venir", icon: BsClock, desc: "Rendez-vous programmés" },
@@ -918,17 +981,14 @@ const AcceuilPatient = () => {
                 <button
                   key={filter.key}
                   onClick={() => setAppointmentFilter(filter.key)}
-                  className={`px-2 py-1.5 md:px-3 md:py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-0 md:min-w-[90px] ${
+                  className={`px-3 py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-[90px] ${
                     isActive
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                   }`}
                 >
-                  <Icon className="mb-0.5 md:mb-1 text-sm md:text-base" />
-                  <span className="font-medium text-xs">{filter.label}</span>
-                  <span className={`text-xs mt-0.5 hidden md:block ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
-                    {filter.desc}
-                  </span>
+                  <Icon className="mb-1 text-base" />
+                  <span className="font-medium text-xs md:text-sm">{filter.label}</span>
                 </button>
               );
             })}

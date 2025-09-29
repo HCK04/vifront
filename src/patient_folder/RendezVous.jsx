@@ -5,11 +5,47 @@ import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import api from '../api';
 
+// Text sanitization helpers
+const decodeUnicodeEscapes = (input) => {
+  try {
+    if (typeof input !== 'string') return input;
+    if (!input.includes('\\u')) return input;
+    return input.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  } catch {
+    return input;
+  }
+};
+
+const stripDiacritics = (s) => {
+  try {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  } catch {
+    return String(s || '');
+  }
+};
+
+// For short labels/chips: ascii lowercase, no punctuation
+const sanitizeLabel = (s) => {
+  let t = decodeUnicodeEscapes(String(s ?? ''));
+  t = stripDiacritics(t).toLowerCase();
+  t = t.replace(/[^a-z0-9\s]/g, ' '); // remove symbols/punctuation
+  t = t.replace(/\s+/g, ' ').trim();
+  return t;
+};
+
+// For longer texts (addresses), keep punctuation but remove accents
+const sanitizeTextKeepPunct = (s) => {
+  let t = decodeUnicodeEscapes(String(s ?? ''));
+  t = stripDiacritics(t);
+  return t;
+};
+
 const RendezVous = () => {
   const { doctorSlug } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [doctorId, setDoctorId] = useState(null);
+  const [isAuthed, setIsAuthed] = useState(false);
   
   // Day helpers for consistent ordering
   const dayOrder = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -49,10 +85,53 @@ const RendezVous = () => {
     }
   }, [searchParams]);
 
+  // Preselect date from ?date=YYYY-MM-DD and move calendar to that week
   useEffect(() => {
-    // Resolve slug to user ID via backend universal slug endpoint
+    const dateParam = searchParams.get('date');
+    if (!dateParam) return;
+    try {
+      // Use local midnight to avoid timezone shift
+      const target = new Date(`${dateParam}T00:00:00`);
+      if (isNaN(target.getTime())) return;
+      const today = new Date();
+
+      // Helper to get Monday for a given date
+      const getMonday = (d) => {
+        const c = new Date(d);
+        const dow = c.getDay();
+        const mondayOffset = (dow === 0 ? -6 : 1 - dow);
+        c.setDate(c.getDate() + mondayOffset);
+        c.setHours(0,0,0,0);
+        return c;
+      };
+
+      setSelectedDate(dateParam);
+
+      const tm = getMonday(target);
+      const cm = getMonday(today);
+      const deltaDays = Math.round((tm - cm) / (24 * 60 * 60 * 1000));
+      const weeksAhead = Math.floor(deltaDays / 7);
+      if (weeksAhead >= 0) {
+        setCurrentWeek(Math.min(5, weeksAhead));
+      }
+    } catch (_) {}
+  }, [searchParams]);
+
+  // If an explicit id is provided (e.g. from profile pages), use it directly
+  useEffect(() => {
+    const idParam = searchParams.get('id');
+    if (idParam) {
+      const idNum = parseInt(idParam, 10);
+      if (!Number.isNaN(idNum) && idNum > 0) {
+        setDoctorId(idNum);
+      }
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    // Resolve slug to user ID only AFTER authentication check passes to avoid back-looping
     const resolveSlugToId = async () => {
-      if (!doctorSlug) return;
+      if (!isAuthed || !doctorSlug || doctorId) return; // already have ID from query
       try {
         const safe = encodeURIComponent(doctorSlug);
         const resp = await api.get(`/profiles/slug/${safe}`);
@@ -85,7 +164,7 @@ const RendezVous = () => {
     };
 
     resolveSlugToId();
-  }, [doctorSlug, navigate]);
+  }, [doctorSlug, navigate, isAuthed]);
 
   useEffect(() => {
     // Check authentication
@@ -93,8 +172,9 @@ const RendezVous = () => {
       const token = localStorage.getItem('token');
       
       if (!token) {
-        // Not logged in - redirect to auth
-        navigate('/patient-auth');
+        // Not logged in - redirect to auth with return URL
+        const nextUrl = window.location.pathname + window.location.search;
+        navigate(`/patient-auth?next=${encodeURIComponent(nextUrl)}`);
         return;
       }
       
@@ -110,12 +190,14 @@ const RendezVous = () => {
         const userRole = userData.role?.name || userData.role_name;
         
         if (userRole !== 'patient') {
-          // Not a patient - redirect to auth
-          navigate('/patient-auth');
+          // Not a patient - redirect to auth with return URL
+          const nextUrl = window.location.pathname + window.location.search;
+          navigate(`/patient-auth?next=${encodeURIComponent(nextUrl)}`);
           return;
         }
         
         setUser(userData);
+        setIsAuthed(true);
         // Pre-fill patient info if available
         setPatientInfo({
           nom: userData.name || '',
@@ -127,7 +209,8 @@ const RendezVous = () => {
         console.error('Auth check failed:', error);
         // Invalid token, remove it and redirect
         localStorage.removeItem('token');
-        navigate('/patient-auth');
+        const nextUrl = window.location.pathname + window.location.search;
+        navigate(`/patient-auth?next=${encodeURIComponent(nextUrl)}`);
         return;
       }
     };
@@ -211,9 +294,16 @@ const RendezVous = () => {
 
   // Generate week dates for calendar view
   const generateWeekDates = () => {
-    const today = new Date();
-    const startOfWeek = new Date(today);
-    startOfWeek.setDate(today.getDate() - today.getDay() + 1); // Start from Monday
+    // Base references for today and midnight cutoff
+    const now = new Date();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayString = now.toDateString();
+
+    // Compute Monday of the week, offset by currentWeek (0 = this week, 1 = next, ...)
+    const startOfWeek = new Date(now);
+    const dow = startOfWeek.getDay(); // 0..6 (Sun..Sat)
+    const mondayOffset = (dow === 0 ? -6 : 1 - dow); // Move to Monday
+    startOfWeek.setDate(startOfWeek.getDate() + mondayOffset + currentWeek * 7);
 
     const weekDates = [];
     
@@ -261,7 +351,7 @@ const RendezVous = () => {
       const dayOfWeek = date.getDay();
       const dayNumber = dayOfWeek === 0 ? 7 : dayOfWeek; // Convert Sunday from 0 to 7
       
-      const isPastDate = date < today.setHours(0, 0, 0, 0);
+      const isPastDate = date < todayMidnight;
       const isDoctorAvailable = workingDayNumbers.includes(dayNumber);
       
       weekDates.push({
@@ -269,7 +359,7 @@ const RendezVous = () => {
         value: date.toISOString().split('T')[0],
         dayName: date.toLocaleDateString('fr-FR', { weekday: 'short' }),
         dayNumber: date.getDate(),
-        isToday: date.toDateString() === today.toDateString(),
+        isToday: date.toDateString() === todayString,
         isDoctorAvailable: isDoctorAvailable,
         isPastDate: isPastDate,
         isDisabled: !isDoctorAvailable || isPastDate
@@ -469,8 +559,11 @@ const RendezVous = () => {
                 </div>
                 
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-medium text-sm text-gray-900 mb-1">
-                    {doctor.name}
+                  <h3 className="font-medium text-sm text-gray-900 mb-1 whitespace-normal break-words">
+                    {(() => {
+                      const orgName = doctor?.nom_clinique || doctor?.nom_pharmacie || doctor?.nom_parapharmacie || doctor?.nom_labo || doctor?.nom_centre || doctor?.org_name;
+                      return orgName || doctor?.name;
+                    })()}
                   </h3>
                   
                   <div className="text-xs text-gray-600 mb-2">
@@ -488,14 +581,14 @@ const RendezVous = () => {
                           }
                         }
                       }
-                      return specialty;
+                      return sanitizeLabel(specialty);
                     })()} 
                   </div>
                   
                   <div className="flex items-start gap-1 text-xs text-gray-500 mb-2">
                     <FaMapMarkerAlt className="h-2.5 w-2.5 mt-0.5 flex-shrink-0" />
                     <span className="break-words">
-                      {doctor.adresse || doctor.location || 'Adresse non spécifiée'}
+                      {sanitizeTextKeepPunct(doctor.adresse || doctor.location || 'Adresse non specifiee')}
                     </span>
                   </div>
                   
@@ -540,7 +633,7 @@ const RendezVous = () => {
                         if (payments.length > 0) {
                           return payments.map((payment, index) => (
                             <span key={index} className="inline-block bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded">
-                              {payment}
+                              {sanitizeLabel(payment)}
                             </span>
                           ));
                         }
@@ -564,7 +657,7 @@ const RendezVous = () => {
                       if (filtered.length > 0) {
                         return filtered.map((transport, index) => (
                           <span key={index} className="inline-block bg-green-50 text-green-700 text-xs px-2 py-1 rounded">
-                            {transport}
+                            {sanitizeLabel(transport)}
                           </span>
                         ));
                       }
