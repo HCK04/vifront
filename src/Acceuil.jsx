@@ -3,17 +3,18 @@ import { Link, useNavigate } from "react-router-dom";
 import NumberFlow from "@number-flow/react";
 import api from "./api";
 import { useSpring, animated, easings } from "@react-spring/web";
+import { motion } from "framer-motion"; // Added import
 import { createSlug } from './utils/slugUtils';
 import { RxHamburgerMenu } from "react-icons/rx";
-import { 
-  FaSearch, 
-  FaMapMarkerAlt, 
-  FaCalendarAlt, 
-  FaUserMd, 
-  FaHospital, 
-  FaStethoscope, 
-  FaAmbulance, 
-  FaChevronRight, 
+import {
+  FaSearch,
+  FaMapMarkerAlt,
+  FaCalendarAlt,
+  FaUserMd,
+  FaHospital,
+  FaStethoscope,
+  FaAmbulance,
+  FaChevronRight,
   FaUser,
   FaHeart,
   FaEye,
@@ -90,7 +91,7 @@ const pickProfileImageSrc = (obj) => {
       try {
         const str = String(val);
         if (str && str !== '[object Object]') return str;
-      } catch (_) {}
+      } catch (_) { }
       return '';
     }
     return '';
@@ -140,7 +141,7 @@ function AnimatedCounter({ type, incrementInterval = 10000 }) {
 
   useEffect(() => {
     let mounted = true;
-    
+
     const fetchData = () => {
       if (type === 'patients') {
         // Use existing site-stats API for patients
@@ -240,21 +241,19 @@ function PatientPricing() {
       <div className="flex gap-4 mb-8">
         <button
           onClick={() => setAnnual(false)}
-          className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 transform ${
-            !annual
-              ? "bg-blue-600 text-white shadow-lg scale-105"
-              : "bg-gray-100 text-gray-700 hover:bg-blue-50"
-          }`}
+          className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 transform ${!annual
+            ? "bg-blue-600 text-white shadow-lg scale-105"
+            : "bg-gray-100 text-gray-700 hover:bg-blue-50"
+            }`}
         >
           Mensuel
         </button>
         <button
           onClick={() => setAnnual(true)}
-          className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 transform ${
-            annual
-              ? "bg-green-600 text-white shadow-lg scale-105"
-              : "bg-gray-100 text-gray-700 hover:bg-green-50"
-          }`}
+          className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 transform ${annual
+            ? "bg-green-600 text-white shadow-lg scale-105"
+            : "bg-gray-100 text-gray-700 hover:bg-green-50"
+            }`}
         >
           Annuel
         </button>
@@ -458,7 +457,7 @@ function Acceuil() {
 
   // Moroccan cities
   const cities = [
-    "Casablanca", "Rabat", "Fès", "Marrakech", "Agadir", "Tanger", 
+    "Casablanca", "Rabat", "Fès", "Marrakech", "Agadir", "Tanger",
     "Meknès", "Oujda", "Kenitra", "Tétouan", "Safi", "Mohammedia",
     "Khouribga", "Beni Mellal", "El Jadida", "Nador", "Settat",
     "Laâyoune", "Salé", "Temara", "Berrechid", "Khémisset", "Inezgane",
@@ -474,19 +473,19 @@ function Acceuil() {
         async (position) => {
           const { latitude, longitude } = position.coords;
           setUserLocation({ lat: latitude, lng: longitude });
-          
+
           try {
             // Use free OpenStreetMap Nominatim service for reverse geocoding
             const response = await fetch(
               `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=fr`
             );
-            
+
             if (response.ok) {
               const data = await response.json();
               const address = data.address;
               const city = address.city || address.town || address.village || address.county;
               const region = address.state || address.region;
-              
+
               const locationName = city || "Proximité";
               setSelectedCity(locationName);
               setCitySearchQuery(locationName);
@@ -499,7 +498,7 @@ function Acceuil() {
             setSelectedCity("Proximité");
             setCitySearchQuery("Proximité");
           }
-          
+
           setShowCityDropdown(false);
           setLocationLoading(false);
         },
@@ -518,7 +517,7 @@ function Acceuil() {
   // Filter cities based on search
   useEffect(() => {
     if (citySearchQuery.length > 0 && citySearchQuery !== "Proximité" && citySearchQuery !== "Toutes les villes") {
-      const filtered = cities.filter(city => 
+      const filtered = cities.filter(city =>
         city.toLowerCase().includes(citySearchQuery.toLowerCase())
       );
       setFilteredCities(filtered);
@@ -531,17 +530,17 @@ function Acceuil() {
   useEffect(() => {
     const token = localStorage.getItem('token');
     const userData = localStorage.getItem('user');
-    
-    
+
+
     if (token && userData) {
       try {
         const parsedUser = JSON.parse(userData);
-        
+
         const userRole = parsedUser.role?.name || parsedUser.role_name || parsedUser.role || '';
-        
+
         // Set user for all authenticated users
         setUser(parsedUser);
-        
+
         // Check if user is a patient
         if (userRole === 'patient') {
           setIsPatient(true);
@@ -564,7 +563,7 @@ function Acceuil() {
               }
             }
           };
-          
+
           checkPatientStatus();
         }
       } catch (error) {
@@ -587,7 +586,7 @@ function Acceuil() {
         setUser(u);
         const roleName = u?.role?.name || u?.role || u?.role_name || '';
         setIsPatient(String(roleName).toLowerCase() === 'patient');
-        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
+        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) { }
       } catch (e) {
         // Silently ignore
       }
@@ -602,69 +601,69 @@ function Acceuil() {
         // Try multiple endpoint strategies to get data
         let medicalStaff = [];
         let allEstablishments = [];
-        
+
         // Fetch all users from users table excluding patients and admins
         try {
           const usersRes = await api.get("/users");
-          const allUsers = Array.isArray(usersRes.data?.data) ? usersRes.data.data : 
-                          Array.isArray(usersRes.data) ? usersRes.data : [];
-          
+          const allUsers = Array.isArray(usersRes.data?.data) ? usersRes.data.data :
+            Array.isArray(usersRes.data) ? usersRes.data : [];
+
           // Log the structure of users to understand the data
           if (allUsers.length > 0) {
           }
-          
+
           // Log all unique roles to see what's in the database
           const uniqueRoles = [...new Set(allUsers.map(user => user.role?.name || user.role).filter(Boolean))];
-          
+
           // Also check role_id and role object structure
           const roleStructures = allUsers.slice(0, 3).map(user => ({
             role: user.role,
             role_id: user.role_id,
             name: user.name
           }));
-          
+
           // More flexible filtering - include all users except patients and admins
           const searchableUsers = allUsers.filter(user => {
             if (!user) return false;
-            
+
             // Check both role object and direct role field
             const roleName = user.role?.name || user.role || '';
             const roleId = user.role_id;
-            
+
             // Role ID 1 is typically patient, 3 might be admin - adjust based on your database
             const isPatientById = roleId === 1;
             const isAdminById = roleId === 3;
-            
+
             // Also check by role name
             const roleNameLower = roleName.toLowerCase();
             const isPatientByName = roleNameLower.includes('patient') || roleNameLower === 'patient';
             const isAdminByName = roleNameLower.includes('admin') || roleNameLower === 'admin';
-            
+
             const shouldExclude = isPatientById || isAdminById || isPatientByName || isAdminByName;
-            
+
             if (!shouldExclude) {
             }
-            
+
             return !shouldExclude;
           });
-          
-          
+
+
           // Use ALL searchable users as both medical staff and establishments
           // We'll categorize them in the search results based on their actual roles
           medicalStaff = searchableUsers;
           allEstablishments = searchableUsers;
-          
-          
+
+
         } catch (usersError) {
           console.error("Failed to fetch /users:", usersError);
           console.error("Error details:", usersError.response?.data || usersError.message);
         }
-        
+
         // Also fetch dedicated organizations endpoint to get proper nom_* fields
         try {
           const orgsRes = await api.get("/organizations", { params: { include_unverified: true } });
-          const orgs = Array.isArray(orgsRes.data?.data) ? orgsRes.data.data : 
-                       Array.isArray(orgsRes.data) ? orgsRes.data : [];
+          const orgs = Array.isArray(orgsRes.data?.data) ? orgsRes.data.data :
+            Array.isArray(orgsRes.data) ? orgsRes.data : [];
           if (Array.isArray(orgs) && orgs.length) {
             // Merge organizations; prefer org objects later in suggestions
             allEstablishments = orgs;
@@ -672,16 +671,16 @@ function Acceuil() {
         } catch (orgsError) {
           console.warn("/organisations not available or failed:", orgsError.response?.data || orgsError.message);
         }
-        
+
         // Log if no data found - need to check backend endpoints
         if (medicalStaff.length === 0 && allEstablishments.length === 0) {
           console.error("No data found from any API endpoints. Check backend routes and database connection.");
         }
-        
-        
+
+
         setDoctors(medicalStaff);
         setEstablishments(allEstablishments);
-        
+
       } catch (error) {
         console.error("Error in fetchData:", error);
         // Set empty arrays as fallback
@@ -689,7 +688,7 @@ function Acceuil() {
         setEstablishments([]);
       }
     };
-    
+
     fetchData();
   }, []);
 
@@ -697,7 +696,7 @@ function Acceuil() {
   const looksLikePersonName = (s) => {
     if (!s || typeof s !== 'string') return false;
     const lower = s.toLowerCase();
-    const orgMarkers = ['clinique','pharmacie','parapharmacie','laboratoire','labo','centre','hopital','hospital','cabinet'];
+    const orgMarkers = ['clinique', 'pharmacie', 'parapharmacie', 'laboratoire', 'labo', 'centre', 'hopital', 'hospital', 'cabinet'];
     if (orgMarkers.some((m) => lower.includes(m))) return false;
     const parts = s.trim().split(/\s+/);
     return parts.length >= 2; // 2+ words -> likely a person
@@ -707,11 +706,11 @@ function Acceuil() {
   useEffect(() => {
     if (!searchQuery) return;
     const orgRoles = [
-      'clinique','clinic','pharmacie','pharmacy','parapharmacie','centre','centre_radiologie',
-      'hospital','hopital','laboratory','laboratoire','labo_analyse','organization'
+      'clinique', 'clinic', 'pharmacie', 'pharmacy', 'parapharmacie', 'centre', 'centre_radiologie',
+      'hospital', 'hopital', 'laboratory', 'laboratoire', 'labo_analyse', 'organization'
     ];
     const allUsers = [...establishments, ...doctors];
-    const uniqueUsers = allUsers.filter((user, index, self) => 
+    const uniqueUsers = allUsers.filter((user, index, self) =>
       user && self.findIndex((u) => u && u.id === user.id) === index
     );
     const candidates = uniqueUsers
@@ -741,8 +740,8 @@ function Acceuil() {
         }
       });
       setOrgCacheTick((t) => t + 1);
-    }).catch(() => {})
-    
+    }).catch(() => { })
+
     return () => controller.abort();
   }, [searchQuery, establishments, doctors]);
 
@@ -755,35 +754,35 @@ function Acceuil() {
         // Combine all users and remove duplicates by ID
         // Prefer organizations first so org-enriched objects (with nom_*) win
         const allUsers = [...establishments, ...doctors];
-        const uniqueUsers = allUsers.filter((user, index, self) => 
+        const uniqueUsers = allUsers.filter((user, index, self) =>
           user && self.findIndex(u => u && u.id === user.id) === index
         );
-        
+
         // Search all unique users by name
         const matchingUsers = uniqueUsers.filter(user => {
           if (!user) return false;
-          
+
           // Primary search by name fields
           const firstName = (user.prenom && typeof user.prenom === 'string') ? user.prenom.toLowerCase() : '';
           const lastName = (user.nom && typeof user.nom === 'string') ? user.nom.toLowerCase() : '';
           const fullName = `${firstName} ${lastName}`.trim();
           const name = (user.name && typeof user.name === 'string') ? user.name.toLowerCase() : '';
-          
+
           // Secondary search fields
           const userRoleName = user.role?.name || user.role || '';
           const role = (userRoleName && typeof userRoleName === 'string') ? userRoleName.toLowerCase() : '';
           const city = (user.ville && typeof user.ville === 'string') ? user.ville.toLowerCase() : '';
-          
-          const matches = firstName.includes(query) || 
-                 lastName.includes(query) ||
-                 fullName.includes(query) ||
-                 name.includes(query) ||
-                 role.includes(query) ||
-                 city.includes(query);
-          
+
+          const matches = firstName.includes(query) ||
+            lastName.includes(query) ||
+            fullName.includes(query) ||
+            name.includes(query) ||
+            role.includes(query) ||
+            city.includes(query);
+
           return matches;
         }).slice(0, 40);
-        
+
         matchingUsers.forEach(user => {
           let category = 'Professionnel';
           let icon = 'doctor';
@@ -920,7 +919,7 @@ function Acceuil() {
           if (aIdx !== bIdx) return aIdx - bIdx;
           return a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
         });
-        
+
         setSearchSuggestions(suggestions);
         setShowSearchSuggestions(suggestions.length > 0);
       } else {
@@ -928,7 +927,7 @@ function Acceuil() {
         setSearchSuggestions([]);
       }
     }, 150); // Reduced debounce for faster response
-    
+
     return () => clearTimeout(timeoutId);
   }, [searchQuery, doctors, establishments, orgCacheTick]);
 
@@ -939,18 +938,18 @@ function Acceuil() {
     if (selectedCity || citySearchQuery) {
       const cityToSearch = selectedCity || citySearchQuery;
       const params = new URLSearchParams();
-      
+
       if (searchQuery.trim()) {
         params.set('q', searchQuery.trim());
       }
-      
+
       // Add location data for proximity search
       if (cityToSearch === "Proximité" && userLocation) {
         params.set('lat', userLocation.lat.toString());
         params.set('lng', userLocation.lng.toString());
         params.set('radius', '5'); // 5km radius
       }
-      
+
       // Handle "Toutes les villes" - redirect to /recherche without city parameter
       if (cityToSearch === "Toutes les villes") {
         const searchUrl = `/recherche${params.toString() ? '?' + params.toString() : ''}`;
@@ -980,7 +979,7 @@ function Acceuil() {
         setShowCityDropdown(false);
       }
     };
-    
+
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
@@ -990,10 +989,10 @@ function Acceuil() {
       if (!ticking.current) {
         window.requestAnimationFrame(() => {
           const currentScrollY = window.scrollY;
-          
+
           // Set scroll state for navbar color change
           setIsScrolled(currentScrollY > 50);
-          
+
           // Hide/show header logic
           if (currentScrollY > lastScrollY.current && currentScrollY > 80) {
             setShowHeader(false); // Hide on scroll down
@@ -1014,9 +1013,8 @@ function Acceuil() {
     <>
       {/* Doctolib-style Header */}
       <header
-        className={`border-b border-gray-200 bg-white sticky top-0 z-50 shadow-sm transition-transform duration-500 ${
-          showHeader ? "translate-y-0" : "-translate-y-full"
-        }`}
+        className={`border-b border-gray-200 bg-white sticky top-0 z-50 shadow-sm transition-transform duration-500 ${showHeader ? "translate-y-0" : "-translate-y-full"
+          }`}
         style={{
           willChange: "transform",
         }}
@@ -1036,7 +1034,7 @@ function Acceuil() {
                 </span>
               </div>
             </div>
-            
+
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center space-x-8">
               <a
@@ -1058,19 +1056,19 @@ function Acceuil() {
                 Contact
               </a>
             </nav>
-            
+
             {/* Desktop Auth Buttons / User Dashboard */}
             <div className="hidden md:flex items-center space-x-3">
               {user ? (
                 <div className="flex items-center gap-4">
-                  <button 
+                  <button
                     onClick={() => navigate(isPatient ? '/patient' : '/doc')}
                     className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
                   >
                     <FaUser className="h-4 w-4" />
                     <span className="text-sm font-medium">Mon Espace</span>
                   </button>
-                  <button 
+                  <button
                     onClick={handleLogout}
                     className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
                   >
@@ -1100,7 +1098,7 @@ function Acceuil() {
                 </>
               )}
             </div>
-            
+
             {/* Mobile Menu Button */}
             <button
               className="md:hidden flex items-center justify-center p-2 rounded-lg hover:bg-gray-100 transition"
@@ -1212,14 +1210,14 @@ function Acceuil() {
       </header>
       <div className="min-h-screen bg-gray-50">
         {/* Hero Section */}
-                <section className="relative bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800 text-white min-h-screen flex items-start justify-center" style={{paddingTop: '120px'}}>
+        <section className="relative bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800 text-white min-h-screen flex items-start justify-center" style={{ paddingTop: '120px' }}>
           {/* Background Pattern */}
           <div className="absolute inset-0 opacity-10">
             <div className="absolute top-0 left-0 w-full h-full" style={{
               backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.1'%3E%3Ccircle cx='30' cy='30' r='4'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
             }} />
           </div>
-          
+
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-8">
               <span className="inline-flex items-center bg-white/20 backdrop-blur-sm text-white px-4 py-2 rounded-full mb-6 font-semibold text-base">
@@ -1260,7 +1258,7 @@ function Acceuil() {
                       />
                     </div>
                     {showSearchSuggestions && searchSuggestions.length > 0 && (
-                      <div className="absolute top-full left-0 right-0 sm:w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1 max-h-72 overflow-y-auto" style={{zIndex: 100}}>
+                      <div className="absolute top-full left-0 right-0 sm:w-full bg-white border border-gray-200 rounded-lg shadow-lg z-50 mt-1 max-h-72 overflow-y-auto" style={{ zIndex: 100 }}>
                         {searchSuggestions.slice(0, 8).map((suggestion, index) => (
                           <div
                             key={index}
@@ -1270,7 +1268,7 @@ function Acceuil() {
                                 const nameSlug = createSlug(suggestion.name);
                                 const roleRaw = suggestion.profile?.type || suggestion.profile?.role_name || (typeof suggestion.profile?.role === 'string' ? suggestion.profile?.role : (suggestion.profile?.role?.name || ''));
                                 const roleStr = (roleRaw || '').toString().toLowerCase();
-                                try { localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({id: suggestion.id, name: suggestion.name, type: roleStr})); } catch (_) {}
+                                try { localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: suggestion.id, name: suggestion.name, type: roleStr })); } catch (_) { }
                                 const url = `/recherche/profil/${nameSlug}?id=${encodeURIComponent(suggestion.id)}${roleStr ? `&type=${encodeURIComponent(roleStr)}` : ''}`;
                                 navigate(url);
                               } else {
@@ -1280,21 +1278,21 @@ function Acceuil() {
                             }}
                           >
                             {(() => {
-              const cachedOrg = orgCacheRef.current[suggestion.id] || {};
-              const imgSrc = pickProfileImageSrc({ ...(suggestion.profile || {}), ...(cachedOrg || {}) });
-              return imgSrc ? (
-                <img
-                  src={imgSrc}
-                  alt={suggestion.name}
-                  className="flex-shrink-0 w-10 h-10 rounded-full object-cover"
-                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
-                />
-              ) : (
-                <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
-                  <FaUserMd className="h-5 w-5 text-blue-600" />
-                </div>
-              );
-            })()}
+                              const cachedOrg = orgCacheRef.current[suggestion.id] || {};
+                              const imgSrc = pickProfileImageSrc({ ...(suggestion.profile || {}), ...(cachedOrg || {}) });
+                              return imgSrc ? (
+                                <img
+                                  src={imgSrc}
+                                  alt={suggestion.name}
+                                  className="flex-shrink-0 w-10 h-10 rounded-full object-cover"
+                                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
+                                />
+                              ) : (
+                                <div className="flex-shrink-0 w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center">
+                                  <FaUserMd className="h-5 w-5 text-blue-600" />
+                                </div>
+                              );
+                            })()}
                             <div className="flex-grow min-w-0">
                               <div
                                 className="font-medium text-gray-900 break-words"
@@ -1448,7 +1446,7 @@ function Acceuil() {
           </div>
         </section>
 
-        
+
 
         {/* Statistics Section */}
         <section className="py-12 sm:py-20 bg-white">
@@ -1686,7 +1684,7 @@ function Acceuil() {
                 Vos données personnelles sont protégées
               </h2>
               <p className="text-base sm:text-lg text-gray-600 max-w-3xl mx-auto">
-                Vi-santé respecte scrupuleusement la loi marocaine 09-08 relative à la protection des personnes physiques 
+                Vi-santé respecte scrupuleusement la loi marocaine 09-08 relative à la protection des personnes physiques
                 à l'égard du traitement des données à caractère personnel et les directives de la CNDP.
               </p>
             </div>
@@ -1703,7 +1701,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Conformité légale</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Nos traitements de données sont déclarés auprès de la <strong>Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP)</strong> 
+                  Nos traitements de données sont déclarés auprès de la <strong>Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP)</strong>
                   conformément à la loi 09-08.
                 </p>
               </div>
@@ -1719,7 +1717,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Consentement éclairé</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Vos données ne sont collectées qu'avec votre <strong>consentement explicite</strong> et utilisées uniquement 
+                  Vos données ne sont collectées qu'avec votre <strong>consentement explicite</strong> et utilisées uniquement
                   pour les finalités déclarées : gestion des rendez-vous, facturation et amélioration des services.
                 </p>
               </div>
@@ -1733,7 +1731,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Protection avancée</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Authentification à deux facteurs, sauvegarde automatique et accès sécurisé 
+                  Authentification à deux facteurs, sauvegarde automatique et accès sécurisé
                   garantissent la <strong>protection maximale</strong> de votre dossier médical personnel.
                 </p>
               </div>
@@ -1749,7 +1747,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Vos droits</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  <strong>Accès, rectification, suppression</strong> de vos données à tout moment. 
+                  <strong>Accès, rectification, suppression</strong> de vos données à tout moment.
                   Contactez-nous pour exercer vos droits garantis par la loi marocaine.
                 </p>
               </div>
@@ -1765,7 +1763,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Données sensibles</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Vos <strong>données de santé</strong> bénéficient d'une protection renforcée avec autorisation spéciale CNDP 
+                  Vos <strong>données de santé</strong> bénéficient d'une protection renforcée avec autorisation spéciale CNDP
                   et accès limité aux professionnels de santé habilités uniquement.
                 </p>
               </div>
@@ -1781,7 +1779,7 @@ function Acceuil() {
                   <h3 className="text-lg font-bold text-gray-900 ml-3">Transparence totale</h3>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Politique de confidentialité claire, durées de conservation définies, 
+                  Politique de confidentialité claire, durées de conservation définies,
                   et <strong>aucun transfert</strong> de données vers des pays tiers sans votre accord.
                 </p>
               </div>
@@ -1790,8 +1788,115 @@ function Acceuil() {
           </div>
         </section>
 
+        {/* Contact Section */}
+        <section className="py-16 bg-white" id="contact">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-12">
+              <span className="inline-flex items-center bg-blue-100 text-blue-700 px-3 py-1 rounded-full mb-4 font-semibold text-xs sm:text-base">
+                <FaEnvelope className="h-4 w-4 mr-2" />
+                Contactez-nous
+              </span>
+              <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+                Besoin d'aide ?
+              </h2>
+              <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+                Notre équipe est à votre disposition pour répondre à toutes vos questions
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+              {/* Contact Info */}
+              <div className="space-y-8">
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5 }}
+                  className="flex items-start space-x-4"
+                >
+                  <div className="flex-shrink-0 w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600">
+                    <FaMapPin className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-2">Notre Bureau</h3>
+                    <p className="text-gray-600">
+                      123 Boulevard Mohammed V<br />
+                      Casablanca, Maroc
+                    </p>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5, delay: 0.1 }}
+                  className="flex items-start space-x-4"
+                >
+                  <div className="flex-shrink-0 w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center text-green-600">
+                    <FaPhone className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-2">Téléphone</h3>
+                    <p className="text-gray-600">
+                      +212 5 22 00 00 00<br />
+                      <span className="text-sm text-gray-500">Lundi - Vendredi, 9h - 18h</span>
+                    </p>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5, delay: 0.2 }}
+                  className="flex items-start space-x-4"
+                >
+                  <div className="flex-shrink-0 w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center text-purple-600">
+                    <FaEnvelope className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-2">Email</h3>
+                    <p className="text-gray-600">
+                      contact@vi-sante.ma<br />
+                      support@vi-sante.ma
+                    </p>
+                  </div>
+                </motion.div>
+              </div>
+
+              {/* Contact Form */}
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5 }}
+                className="bg-gray-50 p-8 rounded-3xl"
+              >
+                <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Nom complet</label>
+                    <input type="text" className="w-full px-4 py-3 rounded-xl border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Votre nom" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                    <input type="email" className="w-full px-4 py-3 rounded-xl border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="votre@email.com" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Message</label>
+                    <textarea rows={4} className="w-full px-4 py-3 rounded-xl border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Votre message..."></textarea>
+                  </div>
+                  <button className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-all duration-300 transform hover:scale-[1.02] shadow-lg hover:shadow-xl">
+                    Envoyer le message
+                  </button>
+                </form>
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
         {/* Footer with Contact Section */}
-        <footer className="bg-white border-t py-8" id="contact">
+        <footer className="bg-white border-t py-8" id="footer-contact">
           <div className="max-w-4xl mx-auto px-4 text-center">
             <div className="flex items-center justify-center gap-2 mb-4">
               <FaHeart className="h-5 w-5 text-blue-600" />

@@ -98,7 +98,7 @@ function resolveImageUrl(path) {
     try {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
-    } catch (_) {}
+    } catch (_) { }
   }
   if (raw.includes(',')) raw = raw.split(',')[0].trim();
   // Strip stray wrapping quotes/brackets
@@ -134,11 +134,10 @@ function resolveImageUrl(path) {
 
 const SidebarButton = ({ active, icon, label, onClick }) => (
   <button
-    className={`w-full flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-all ${
-      active
+    className={`w-full flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-all ${active
         ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
         : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-    }`}
+      }`}
     onClick={onClick}
     type="button"
   >
@@ -292,8 +291,8 @@ const AcceuilPatient = () => {
               ? Array.isArray(notifRes.value.data)
                 ? notifRes.value.data
                 : Array.isArray(notifRes.value.data?.data)
-                ? notifRes.value.data.data
-                : []
+                  ? notifRes.value.data.data
+                  : []
               : []
           );
           const apptRaw = appointmentsRes.status === "fulfilled" ? appointmentsRes.value.data : null;
@@ -330,14 +329,14 @@ const AcceuilPatient = () => {
 
   // Auto-hide welcome popup after 5 seconds
   useEffect(() => {
-    if (showWelcomePopup && userProfile?.name) {
+    if (showWelcomeModal && userProfile?.name) {
       const timer = setTimeout(() => {
-        setShowWelcomePopup(false);
+        setShowWelcomeModal(false);
       }, 5000);
-      
+
       return () => clearTimeout(timer);
     }
-  }, [showWelcomePopup, userProfile?.name]);
+  }, [showWelcomeModal, userProfile?.name]);
 
   // Tab-specific data loading
   const loadTabData = async (tab, abortSignal) => {
@@ -459,7 +458,7 @@ const AcceuilPatient = () => {
           const json = JSON.parse(t.replace(/'/g, '"'));
           if (Array.isArray(json)) return json.filter(Boolean);
         }
-      } catch (_) {}
+      } catch (_) { }
       return t
         .split(/[;,|]/)
         .map((s) => s.trim())
@@ -614,16 +613,14 @@ const AcceuilPatient = () => {
                 </div>
                 <div className="space-y-3">
                   {appointments.slice(0, 2).map((appointment, idx) => (
-                    <div key={idx} className={`flex items-center space-x-3 p-3 rounded-xl border ${
-                      appointment.status === 'canceled' || appointment.status === 'cancelled'
+                    <div key={idx} className={`flex items-center space-x-3 p-3 rounded-xl border ${appointment.status === 'canceled' || appointment.status === 'cancelled'
                         ? 'bg-gray-50/50 border-gray-200/50 opacity-60'
                         : 'bg-gradient-to-r from-blue-50/50 to-indigo-50/50 border-blue-100/50'
-                    }`}>
-                      <div className={`w-2 h-2 rounded-full ${
-                        appointment.status === 'canceled' || appointment.status === 'cancelled'
+                      }`}>
+                      <div className={`w-2 h-2 rounded-full ${appointment.status === 'canceled' || appointment.status === 'cancelled'
                           ? 'bg-gray-400'
                           : 'bg-blue-500 animate-pulse'
-                      }`}></div>
+                        }`}></div>
                       <div className="flex-1">
                         <div className="text-sm font-semibold text-gray-900">
                           {new Date(appointment.date + 'T' + appointment.time).toLocaleDateString('fr-FR', {
@@ -730,17 +727,17 @@ const AcceuilPatient = () => {
       case "upcoming":
         list = appointments.filter(apt => {
           const aptDate = new Date(apt.date + 'T' + apt.time);
-          return aptDate > now && !['canceled','cancelled'].includes(apt.status);
+          return aptDate > now && !['canceled', 'cancelled'].includes(apt.status);
         });
         break;
       case "past":
         list = appointments.filter(apt => {
           const aptDate = new Date(apt.date + 'T' + apt.time);
-          return aptDate <= now && !['canceled','cancelled'].includes(apt.status);
+          return aptDate <= now && !['canceled', 'cancelled'].includes(apt.status);
         });
         break;
       case "canceled":
-        list = appointments.filter(apt => ['canceled','cancelled'].includes(apt.status));
+        list = appointments.filter(apt => ['canceled', 'cancelled'].includes(apt.status));
         break;
       default:
         list = appointments.slice();
@@ -760,7 +757,7 @@ const AcceuilPatient = () => {
         startsWithAnyWord(a.time)
       );
     }
-    list.sort((a,b) => {
+    list.sort((a, b) => {
       const ta = new Date(`${a.date}T${a.time}`).getTime() || 0;
       const tb = new Date(`${b.date}T${b.time}`).getTime() || 0;
       return tb - ta;
@@ -784,7 +781,7 @@ const AcceuilPatient = () => {
     try {
       // Import QR code generator dynamically
       const { generateUserQRCode } = await import('../../utils/qrCodeGenerator');
-      
+
       // Create appointment data
       const appointmentData = {
         id: appointment.id,
@@ -796,10 +793,10 @@ const AcceuilPatient = () => {
         patient_name: userProfile?.name || 'Patient',
         type: 'appointment'
       };
-      
+
       // Generate QR code as image
       const qrCodeDataURL = await generateUserQRCode(appointmentData, 'appointment');
-      
+
       // Download QR code image
       const a = document.createElement('a');
       a.href = qrCodeDataURL;
@@ -811,7 +808,7 @@ const AcceuilPatient = () => {
       console.error('Error generating appointment QR:', error);
       // Fallback to text file
       const appointmentData = `Rendez-vous avec ${appointment.doctor_name}\nDate: ${formatDate(appointment.date)}\nHeure: ${appointment.time}\nMotif: ${appointment.reason}\nStatut: ${appointment.status}`;
-      
+
       const blob = new Blob([appointmentData], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -828,19 +825,19 @@ const AcceuilPatient = () => {
   const handleUpdateAppointment = async (updatedData) => {
     try {
       // Update local state immediately
-      setAppointments(prev => prev.map(apt => 
-        apt.id === editingAppointment.id 
+      setAppointments(prev => prev.map(apt =>
+        apt.id === editingAppointment.id
           ? { ...apt, ...updatedData }
           : apt
       ));
-      
+
       await api.put(`/appointments/${editingAppointment.id}`, updatedData);
       toast.success("Rendez-vous modifié avec succès!");
-      
+
       setEditingAppointment(null);
     } catch (error) {
       console.error('Update appointment error:', error);
-      
+
       // Revert local state on error by refetching (but keep current if fetch fails)
       try {
         const response = await api.get("/appointments");
@@ -850,7 +847,7 @@ const AcceuilPatient = () => {
       } catch (e) {
         console.error('Failed to refetch appointments after update error:', e);
       }
-      
+
       const message = error.response?.data?.message || "Erreur lors de la modification";
       toast.error(message);
     }
@@ -859,34 +856,34 @@ const AcceuilPatient = () => {
   // Handle cancel appointment
   const handleCancelAppointment = async (appointmentId) => {
     const originalAppointments = [...appointments];
-    
+
     try {
       console.log(`Starting cancellation for appointment ${appointmentId}`);
-      
+
       // DON'T remove from UI yet - wait for backend success
       console.log(`Calling POST /appointments/${appointmentId}/cancel`);
-      
+
       const response = await api.post(`/appointments/${appointmentId}/cancel`);
       console.log('Cancel response:', response.data);
-      
+
       // Update appointment status to cancelled instead of removing
-      setAppointments(prev => prev.map(apt => 
-        apt.id === appointmentId 
+      setAppointments(prev => prev.map(apt =>
+        apt.id === appointmentId
           ? { ...apt, status: 'cancelled' }
           : apt
       ));
-      
+
       toast.success("Rendez-vous annulé avec succès!");
       setShowDeleteConfirm(null);
-      
+
     } catch (error) {
       console.error('Cancellation failed:', error);
       console.error('Error status:', error.response?.status);
       console.error('Error data:', error.response?.data);
-      
+
       // Restore original state since backend failed
       setAppointments(originalAppointments);
-      
+
       if (error.response?.status === 400) {
         toast.error("Données invalides pour l'annulation");
       } else if (error.response?.status === 404) {
@@ -949,7 +946,7 @@ const AcceuilPatient = () => {
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
           </div>
-          
+
           {/* Warning message */}
           <div className="bg-orange-50 border-l-4 border-orange-400 p-4 mb-6">
             <div className="flex items-center justify-between flex-wrap gap-3">
@@ -981,11 +978,10 @@ const AcceuilPatient = () => {
                 <button
                   key={filter.key}
                   onClick={() => setAppointmentFilter(filter.key)}
-                  className={`px-3 py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-[90px] ${
-                    isActive
+                  className={`px-3 py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-[90px] ${isActive
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                  }`}
+                    }`}
                 >
                   <Icon className="mb-1 text-base" />
                   <span className="font-medium text-xs md:text-sm">{filter.label}</span>
@@ -998,11 +994,10 @@ const AcceuilPatient = () => {
             {getFilteredAppointments().map((appointment) => (
               <div
                 key={appointment.id}
-                className={`p-4 border rounded-xl transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                  appointment.status === "canceled" || appointment.status === "cancelled"
+                className={`p-4 border rounded-xl transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${appointment.status === "canceled" || appointment.status === "cancelled"
                     ? "bg-gray-50 border-gray-300 opacity-60"
                     : "bg-white border-gray-200 hover:shadow-md"
-                }`}
+                  }`}
               >
                 <div className="flex items-start gap-4">
                   <div className="p-3 bg-blue-100 rounded-xl text-blue-600 hidden md:flex">
@@ -1029,21 +1024,20 @@ const AcceuilPatient = () => {
 
                 <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      appointment.status === "canceled" || appointment.status === "cancelled"
+                    className={`px-3 py-1 rounded-full text-xs font-medium ${appointment.status === "canceled" || appointment.status === "cancelled"
                         ? "bg-red-100 text-red-700"
                         : appointment.status === "completed"
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-green-100 text-green-700"
-                    }`}
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-green-100 text-green-700"
+                      }`}
                   >
                     {appointment.status === "scheduled"
                       ? "Réservé"
                       : appointment.status === "canceled" || appointment.status === "cancelled"
-                      ? "Annulé"
-                      : appointment.status === "completed"
-                      ? "Terminé"
-                      : "Confirmé"}
+                        ? "Annulé"
+                        : appointment.status === "completed"
+                          ? "Terminé"
+                          : "Confirmé"}
                   </span>
                   <div className="flex gap-2 ml-auto">
                     <div className="flex flex-col items-center">
@@ -1059,7 +1053,7 @@ const AcceuilPatient = () => {
                     {appointment.status !== "canceled" && appointment.status !== "cancelled" ? (
                       <>
                         <div className="flex flex-col items-center">
-                          <button 
+                          <button
                             onClick={() => setShowDeleteConfirm(appointment.id)}
                             className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
                             title="Annuler le rendez-vous"
@@ -1378,19 +1372,18 @@ const AcceuilPatient = () => {
                           {formatDate(item.date)}
                         </span>
                         <span
-                          className={`px-3 py-1 rounded-lg text-xs font-medium ${
-                            item.type === "consultation"
+                          className={`px-3 py-1 rounded-lg text-xs font-medium ${item.type === "consultation"
                               ? "bg-green-50 text-green-700"
                               : item.type === "medication"
-                              ? "bg-purple-50 text-purple-700"
-                              : "bg-orange-50 text-orange-700"
-                          }`}
+                                ? "bg-purple-50 text-purple-700"
+                                : "bg-orange-50 text-orange-700"
+                            }`}
                         >
                           {item.type === "consultation"
                             ? "Consultation"
                             : item.type === "medication"
-                            ? "Médicament"
-                            : "Analyse"}
+                              ? "Médicament"
+                              : "Analyse"}
                         </span>
                       </div>
                     </div>
@@ -1431,11 +1424,11 @@ const AcceuilPatient = () => {
           <div className="flex flex-col items-center sm:flex-row sm:items-start gap-6">
             <div className="w-24 h-24 rounded-full flex items-center justify-center bg-gradient-to-r from-blue-600 to-indigo-600 overflow-hidden shadow">
               {userProfile?.profile?.profile_image ||
-              userProfile?.profile_image ? (
+                userProfile?.profile_image ? (
                 <img
                   src={resolveImageUrl(
                     userProfile?.profile?.profile_image ||
-                      userProfile?.profile_image
+                    userProfile?.profile_image
                   )}
                   alt={userProfile?.name || "Profil"}
                   className="w-full h-full object-cover rounded-full"
@@ -1751,11 +1744,10 @@ const AcceuilPatient = () => {
                   transition={{ duration: 0.3, delay: index * 0.1 }}
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className={`flex items-center justify-center px-4 py-2 rounded-xl font-medium transition-all duration-300 ${
-                    activeTab === tab.key
+                  className={`flex items-center justify-center px-4 py-2 rounded-xl font-medium transition-all duration-300 ${activeTab === tab.key
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25"
                       : "text-gray-600 hover:bg-blue-50 hover:text-blue-600"
-                  }`}
+                    }`}
                   title={tab.label}
                 >
                   <div className="w-5 h-5 flex items-center justify-center mr-2">
@@ -1845,11 +1837,10 @@ const AcceuilPatient = () => {
                     handleTabChange(tab.key);
                     setMobileNavOpen(false);
                   }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 ${
-                    activeTab === tab.key
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 ${activeTab === tab.key
                       ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
                       : "bg-gray-50 text-gray-700 hover:bg-gray-100"
-                  }`}
+                    }`}
                 >
                   {tab.icon}
                   <span>{tab.label}</span>
@@ -1904,8 +1895,20 @@ const AcceuilPatient = () => {
 
       {/* Welcome Modal */}
       {showWelcomeModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-8 text-center max-w-md w-full shadow-2xl">
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowWelcomeModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl p-8 text-center max-w-md w-full shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setShowWelcomeModal(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              <FaTimes className="w-5 h-5" />
+            </button>
             <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mb-6 mx-auto">
               <FaHeart className="w-10 h-10 text-white" />
             </div>
@@ -1913,7 +1916,7 @@ const AcceuilPatient = () => {
               Bienvenue !
             </h2>
             <p className="text-gray-600 mb-6">
-              Nous sommes ravis de vous accueillir sur notre plateforme de santé. 
+              Nous sommes ravis de vous accueillir sur notre plateforme de santé.
               Vous pouvez maintenant prendre rendez-vous, consulter vos médecins favoris et gérer votre santé facilement.
             </p>
             <button

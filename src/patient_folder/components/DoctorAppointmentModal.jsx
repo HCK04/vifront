@@ -22,7 +22,7 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!appointmentData.date || !appointmentData.time || !appointmentData.reason) {
       setError('Veuillez remplir tous les champs obligatoires');
       return;
@@ -57,7 +57,7 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
   // Generate time slots based on doctor's availability
   const generateTimeSlots = () => {
     const slots = [];
-    
+
     if (!doctor) {
       console.warn('No doctor information found');
       return slots;
@@ -85,7 +85,7 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
         }
       }
     }
-    
+
     // Fallback to start_time and end_time fields if horaires parsing failed
     if (!startTime || !endTime) {
       if (doctor.start_time && doctor.end_time) {
@@ -93,7 +93,7 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
         endTime = doctor.end_time;
       }
     }
-    
+
     // If still no times found, provide default business hours
     if (!startTime || !endTime) {
       console.warn('No valid horaires found for doctor:', doctor.name, 'using default hours');
@@ -101,21 +101,21 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
       startTime = '09:00';
       endTime = '17:00';
     }
-    
+
     // Parse time components
     const startTimeParts = startTime.split(':');
     const endTimeParts = endTime.split(':');
-    
+
     if (startTimeParts.length !== 2 || endTimeParts.length !== 2) {
       console.warn('Invalid time format');
       return slots;
     }
-    
+
     const startHour = parseInt(startTimeParts[0]);
     const startMin = parseInt(startTimeParts[1]) || 0;
     const endHour = parseInt(endTimeParts[0]);
     const endMin = parseInt(endTimeParts[1]) || 0;
-    
+
     // Validate parsed values
     if (isNaN(startHour) || isNaN(startMin) || isNaN(endHour) || isNaN(endMin)) {
       console.warn('Invalid time values');
@@ -128,21 +128,21 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
     // Generate hourly slots - include the end hour if minutes are 00
     while (currentHour < endHour || (currentHour === endHour && currentMin <= endMin)) {
       const timeString = `${currentHour.toString().padStart(2, '0')}:${currentMin.toString().padStart(2, '0')}`;
-      
+
       // Add all slots (both available and booked) - assuming bookedSlots is available in this context
       slots.push({
         time: timeString,
         isBooked: false // This would need to be updated if modal also needs booked slot checking
       });
-      
+
       // Increment by 1 hour
       currentHour += 1;
-      
+
       // Handle overflow to next day for late night schedules
       if (currentHour >= 24) {
         currentHour = 0; // Reset to midnight and continue
       }
-      
+
       // Prevent infinite loop - max 24 slots
       if (slots.length >= 24) {
         break;
@@ -157,26 +157,32 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
 
   // Get minimum date (today)
   const today = new Date().toISOString().split('T')[0];
-  
+
   // Get current time for disabling past slots
   const now = new Date();
   const currentHour = now.getHours();
   const currentMinute = now.getMinutes();
-  
+
   // Check if a time slot is in the past for today
   const isTimeSlotDisabled = (timeSlot) => {
     if (appointmentData.date !== today) return false; // Only disable for today
-    
+
     const [slotHour, slotMinute] = timeSlot.split(':').map(Number);
     const slotTotalMinutes = slotHour * 60 + slotMinute;
     const currentTotalMinutes = currentHour * 60 + currentMinute;
-    
+
     return slotTotalMinutes <= currentTotalMinutes;
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-100">
           <div className="flex items-center gap-3">
@@ -242,13 +248,12 @@ const DoctorAppointmentModal = ({ doctor, onClose, onSuccess }) => {
                     type="button"
                     disabled={isDisabled}
                     onClick={() => !isDisabled && setAppointmentData(prev => ({ ...prev, time }))}
-                    className={`px-3 py-2 text-sm rounded-lg border transition-all duration-200 ${
-                      isDisabled
+                    className={`px-3 py-2 text-sm rounded-lg border transition-all duration-200 ${isDisabled
                         ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
                         : appointmentData.time === time
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-                        : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400 hover:bg-blue-50'
-                    }`}
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-md'
+                          : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400 hover:bg-blue-50'
+                      }`}
                   >
                     {time}
                   </button>

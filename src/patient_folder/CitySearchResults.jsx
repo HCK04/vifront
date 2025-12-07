@@ -3,8 +3,8 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { FaSearch, FaHospital, FaMapMarkerAlt, FaPhone, FaStar, FaArrowLeft, FaFilter, FaCalendarAlt, FaChevronDown, FaChevronLeft, FaChevronRight, FaClock, FaGraduationCap, FaBriefcase, FaCertificate, FaEuroSign, FaAccessibleIcon, FaTachometerAlt, FaUser, FaSignOutAlt, FaChevronUp, FaMap, FaTimes, FaLocationArrow } from 'react-icons/fa';
 import api from '../api';
 import { createSlug } from '../utils/slugUtils';
- 
- 
+
+
 
 // Helper function to map organization types to role IDs
 const getRoleIdFromType = (type) => {
@@ -125,7 +125,7 @@ const resolveImageUrl = (path) => {
     try {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr) && arr.length) raw = String(arr.find(Boolean) || '').trim();
-    } catch (_) {}
+    } catch (_) { }
   }
   if (raw.includes(',')) raw = raw.split(',')[0].trim();
   // Strip stray wrapping quotes/brackets
@@ -175,7 +175,7 @@ const pickProfileImage = (user) => {
             const first = arr.find(Boolean);
             if (first) s = String(first).trim();
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       if (s.includes(',')) s = s.split(',')[0].trim();
       return s;
@@ -198,7 +198,7 @@ const pickProfileImage = (user) => {
       try {
         const str = String(val);
         if (str && str !== '[object Object]') return str;
-      } catch (_) {}
+      } catch (_) { }
       return '';
     }
     return '';
@@ -271,7 +271,7 @@ const pickProfileImageRaw = (user) => {
         const s = asStringPath(c);
         if (s) return s;
       }
-      try { const str = String(val); if (str && str !== '[object Object]') return str; } catch (_) {}
+      try { const str = String(val); if (str && str !== '[object Object]') return str; } catch (_) { }
       return '';
     }
     return '';
@@ -366,7 +366,7 @@ const CitySearchResults = () => {
     try {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-    } catch (_) {}
+    } catch (_) { }
     setUser(null);
     setIsPatient(false);
     navigate('/');
@@ -382,7 +382,7 @@ const CitySearchResults = () => {
         const isPat = String(role).toLowerCase() === 'patient';
         return { u: parsed, isPat };
       }
-    } catch (_) {}
+    } catch (_) { }
     return { u: null, isPat: false };
   }, [user]);
   // Effective session values for immediate render
@@ -399,7 +399,7 @@ const CitySearchResults = () => {
         const role = parsed?.role?.name || parsed?.role || parsed?.role_name || '';
         setIsPatient(String(role).toLowerCase() === 'patient');
       }
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   // Fallback: if token exists but no cached user, fetch current user
@@ -417,8 +417,8 @@ const CitySearchResults = () => {
         setUser(u);
         const roleName = u?.role?.name || u?.role || u?.role_name || '';
         setIsPatient(String(roleName).toLowerCase() === 'patient');
-        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-      } catch (_) {}
+        try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) { }
+      } catch (_) { }
     };
     init();
   }, [user]);
@@ -432,7 +432,7 @@ const CitySearchResults = () => {
   const [geoDone, setGeoDone] = useState(0);
   const geocodeCacheRef = useRef({});
   const focusProfileRef = useRef(null);
-  
+
   const [geocodeCache, setGeocodeCache] = useState({});
   const defaultCenter = { lat: 31.7917, lng: -7.0926 }; // Morocco approx center
   const cityCenters = useMemo(() => ({
@@ -453,7 +453,7 @@ const CitySearchResults = () => {
         setGeocodeCache(parsed);
         geocodeCacheRef.current = parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   // Persist geocode cache
@@ -461,7 +461,7 @@ const CitySearchResults = () => {
     geocodeCacheRef.current = geocodeCache;
     try {
       localStorage.setItem('geocode_cache', JSON.stringify(geocodeCache));
-    } catch (_) {}
+    } catch (_) { }
   }, [geocodeCache]);
 
   // Get search parameters from URL
@@ -473,7 +473,7 @@ const CitySearchResults = () => {
   const latitude = searchParams.get('lat');
   const longitude = searchParams.get('lng');
   const radius = searchParams.get('radius') || 5;
-  
+
   // Local state for form inputs
   const [searchQuery, setSearchQuery] = useState(urlSearchQuery);
   const [cityInput, setCityInput] = useState(city || '');
@@ -504,7 +504,7 @@ const CitySearchResults = () => {
         cityInput,
       };
       localStorage.setItem('search_filters', JSON.stringify(payload));
-    } catch (_) {}
+    } catch (_) { }
   }, [selectedSpecialties, selectedTimeSlots, selectedAvailability, searchQuery, cityInput]);
 
   // A11y and animation helpers
@@ -584,13 +584,13 @@ const CitySearchResults = () => {
 
   // Persist sort selection
   useEffect(() => {
-    try { localStorage.setItem('search_sort', sortBy); } catch (_) {}
+    try { localStorage.setItem('search_sort', sortBy); } catch (_) { }
   }, [sortBy]);
 
   // Show scroll-to-top button
   useEffect(() => {
     const onScroll = () => {
-      try { setShowScrollTop(window.scrollY > 400); } catch (_) {}
+      try { setShowScrollTop(window.scrollY > 400); } catch (_) { }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -661,11 +661,11 @@ const CitySearchResults = () => {
     const specialtyRaw = searchParams.get('specialty') || '';
     const specialtyArr = specialtyRaw ? specialtyRaw.split(',').map(decodeURIComponent).filter(Boolean) : [];
     setSelectedSpecialties(specialtyArr);
-    
+
     const timeRaw = searchParams.get('time') || '';
     const timeArr = timeRaw ? timeRaw.split(',').map(decodeURIComponent).filter(Boolean) : [];
     setSelectedTimeSlots(timeArr);
-    
+
     const availRaw = searchParams.get('availability') || '';
     const availArr = availRaw ? availRaw.split(',').map(decodeURIComponent).filter(Boolean) : [];
     // Remove deprecated option if present in URL
@@ -699,7 +699,7 @@ const CitySearchResults = () => {
       const qs = params.toString();
       const url = nextCity ? `/recherche/${encodeURIComponent(nextCity)}${qs ? `?${qs}` : ''}` : `/recherche${qs ? `?${qs}` : ''}`;
       navigate(url, { replace: true });
-    } catch (_) {}
+    } catch (_) { }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -785,7 +785,7 @@ const CitySearchResults = () => {
   useEffect(() => {
     if (mapFullscreen && mapInstanceRef.current && !isDesktop) {
       setTimeout(() => {
-        try { mapInstanceRef.current.invalidateSize(); } catch (_) {}
+        try { mapInstanceRef.current.invalidateSize(); } catch (_) { }
       }, 120);
     }
   }, [mapFullscreen, isDesktop]);
@@ -953,7 +953,7 @@ const CitySearchResults = () => {
                 setGeoDone((d) => d + listForAddr.length);
               }
             }
-          } catch (_) {}
+          } catch (_) { }
           // small stagger to avoid burst
           await delay(80);
         }
@@ -976,7 +976,7 @@ const CitySearchResults = () => {
     };
     run();
     return () => { cancelled = true; };
-  }, [doctors, city, cityCenters, currentPage, resultsPerPage, geocodeCache, mapFullscreen]);
+  }, [doctors, city, cityCenters, currentPage, resultsPerPage, mapFullscreen]);
 
   const hasCitySelected = city && city !== 'Proximité' && city !== 'Toutes les villes' && city !== 'undefined';
   const mapCenter = useMemo(() => {
@@ -1067,10 +1067,10 @@ const CitySearchResults = () => {
           setUser(u);
           const rn = u?.role?.name || u?.role || u?.role_name || '';
           setIsPatient(String(rn).toLowerCase() === 'patient');
-          try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) {}
-        }).catch(() => {});
+          try { localStorage.setItem('user', JSON.stringify(u)); } catch (_) { }
+        }).catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   // Fetch data based on city and search query
@@ -1079,13 +1079,13 @@ const CitySearchResults = () => {
     if (city === "profil") {
       return;
     }
-    
+
     const fetchResults = async () => {
       setLoading(true);
       try {
         // Fetch professionals and organizations separately
         let allUsers = [];
-        
+
         // Fetch individual professionals
         try {
           let usersApiUrl = "/users";
@@ -1097,28 +1097,28 @@ const CitySearchResults = () => {
             });
             usersApiUrl = `/users?${params.toString()}`;
           }
-          
+
           const usersResponse = await api.get(usersApiUrl);
-          const users = Array.isArray(usersResponse.data?.data) ? usersResponse.data.data : 
-                       Array.isArray(usersResponse.data) ? usersResponse.data : [];
-          
+          const users = Array.isArray(usersResponse.data?.data) ? usersResponse.data.data :
+            Array.isArray(usersResponse.data) ? usersResponse.data : [];
+
           // Filter only individual professionals (not organizations)
           const individualProfessionals = users.filter(user => {
             const roleId = user.role_id;
             return roleId >= 2 && roleId <= 6; // medecin, kine, orthophoniste, psychologue
           });
-          
+
           allUsers = [...individualProfessionals];
         } catch (error) {
           console.error('Error fetching individual professionals:', error);
         }
-        
+
         // Fetch organizations using new API
         try {
           let orgApiUrl = "/organizations";
           let pharmacyApiUrl = "/pharmacies";
           let clinicApiUrl = "/clinics";
-          
+
           if (city && city !== "Proximité" && city !== "Toutes les villes" && city !== 'undefined') {
             orgApiUrl = `/organizations/search?ville=${encodeURIComponent(city)}`;
             pharmacyApiUrl = `/pharmacies/search/city?ville=${encodeURIComponent(city)}`;
@@ -1128,22 +1128,22 @@ const CitySearchResults = () => {
           // Always include unverified organizations so newly registered labs/radiology appear
           // during setup and testing. This ensures items with user.is_verified = 0 are returned.
           orgApiUrl += (orgApiUrl.includes('?') ? '&' : '?') + 'include_unverified=1';
-          
+
           // Fetch clinics from dedicated API (with nom_clinique field)
           const clinicResponse = await api.get(clinicApiUrl);
           const clinicsData = clinicResponse.data;
-          const clinics = Array.isArray(clinicsData?.data) ? clinicsData.data 
-                             : Array.isArray(clinicsData) ? clinicsData 
-                             : [];
-          
+          const clinics = Array.isArray(clinicsData?.data) ? clinicsData.data
+            : Array.isArray(clinicsData) ? clinicsData
+              : [];
+
           // Fetch general organizations (non-pharmacy, non-clinic)
           const orgResponse = await api.get(orgApiUrl);
           const organizations = Array.isArray(orgResponse.data) ? orgResponse.data.filter(org => org.type !== 'pharmacie' && org.type !== 'clinique') : [];
-          
+
           // Fetch pharmacies from dedicated API
           const pharmacyResponse = await api.get(pharmacyApiUrl);
           const pharmacies = Array.isArray(pharmacyResponse.data) ? pharmacyResponse.data : [];
-          
+
           // Transform organizations to match user structure
           const transformedOrgs = organizations.map(org => ({
             ...org,
@@ -1186,10 +1186,10 @@ const CitySearchResults = () => {
           try {
             const orgCountsRaw = Array.isArray(orgResponse.data)
               ? orgResponse.data.reduce((acc, o) => {
-                  const t = (o.type || '').toLowerCase();
-                  acc[t] = (acc[t] || 0) + 1;
-                  return acc;
-                }, {})
+                const t = (o.type || '').toLowerCase();
+                acc[t] = (acc[t] || 0) + 1;
+                return acc;
+              }, {})
               : {};
             if (process.env.NODE_ENV !== 'production') {
               console.log('[Search Debug] /organizations/search returned', {
@@ -1202,7 +1202,7 @@ const CitySearchResults = () => {
           } catch (e) {
             // no-op for debugging
           }
-          
+
           // Transform pharmacies to match user structure
           const transformedPharmacies = pharmacies.map(pharmacy => ({
             ...pharmacy,
@@ -1245,7 +1245,7 @@ const CitySearchResults = () => {
               disponible: typeof pharmacy.disponible !== 'undefined' ? pharmacy.disponible : true
             }
           }));
-          
+
           // Transform clinics to match user structure and DROP unnamed clinics
           const transformedClinics = clinics
             .map(clinic => {
@@ -1369,10 +1369,10 @@ const CitySearchResults = () => {
         } catch (error) {
           console.error('Error fetching organizations:', error);
         }
-        
+
         const filteredUsers = allUsers.filter(user => {
           if (!user) return false;
-          
+
           // Exclude entities in vacation mode or marked unavailable (organizations/pharmacies)
           try {
             const vac = user.vacation_mode;
@@ -1380,24 +1380,24 @@ const CitySearchResults = () => {
             const pdDisp = user.profile_data?.disponible;
             const isVacation = (typeof vac === 'boolean' && vac === true)
               || (typeof vac === 'number' && vac === 1)
-              || (typeof vac === 'string' && ['1','true','oui','on'].includes(vac.toLowerCase()));
+              || (typeof vac === 'string' && ['1', 'true', 'oui', 'on'].includes(vac.toLowerCase()));
             const isUnavailableTop = (typeof disp === 'boolean' && disp === false)
               || (typeof disp === 'number' && disp === 0)
-              || (typeof disp === 'string' && ['0','false','non','off'].includes(disp.toLowerCase()));
+              || (typeof disp === 'string' && ['0', 'false', 'non', 'off'].includes(disp.toLowerCase()));
             const isUnavailablePD = (typeof pdDisp === 'boolean' && pdDisp === false)
               || (typeof pdDisp === 'number' && pdDisp === 0)
-              || (typeof pdDisp === 'string' && ['0','false','non','off'].includes(pdDisp.toLowerCase()));
+              || (typeof pdDisp === 'string' && ['0', 'false', 'non', 'off'].includes(pdDisp.toLowerCase()));
             if (isVacation || isUnavailableTop || isUnavailablePD) return false;
-          } catch (_) {}
+          } catch (_) { }
 
           const roleId = user.role_id;
           // Allow all individual professionals and all organization types (incl. centre_radiologie)
           const isValidProfessional = roleId >= 2 && roleId <= 11;
-          
+
           if (!isValidProfessional) {
             return false;
           }
-          
+
           const userCityFromUser = user.ville || '';
           const userCityFromMedecinProfile = user.medecinProfile?.ville || '';
           const userCityFromKineProfile = user.kineProfile?.ville || '';
@@ -1410,15 +1410,15 @@ const CitySearchResults = () => {
           const userCityFromRadioProfile = user.centreRadiologieProfile?.ville || '';
           const userCityFromAddress = user.adresse || '';
           const userCityFromProfileData = user.profile_data?.ville || '';
-          
-          const userCity = userCityFromUser || userCityFromMedecinProfile || userCityFromKineProfile || 
-                          userCityFromOrthophonisteProfile || userCityFromPsychologueProfile || 
-                          userCityFromCliniqueProfile || userCityFromPharmacieProfile || 
-                          userCityFromParapharmacieProfile || userCityFromLaboProfile || 
-                          userCityFromRadioProfile || userCityFromAddress || userCityFromProfileData;
-          
+
+          const userCity = userCityFromUser || userCityFromMedecinProfile || userCityFromKineProfile ||
+            userCityFromOrthophonisteProfile || userCityFromPsychologueProfile ||
+            userCityFromCliniqueProfile || userCityFromPharmacieProfile ||
+            userCityFromParapharmacieProfile || userCityFromLaboProfile ||
+            userCityFromRadioProfile || userCityFromAddress || userCityFromProfileData;
+
           let locationMatch = false;
-          
+
           if (city === "Proximité" && latitude && longitude) {
             // For proximity search, we'll need coordinates from backend
             // For now, we'll include all users and let backend handle proximity filtering
@@ -1436,7 +1436,7 @@ const CitySearchResults = () => {
               locationMatch = false;
             }
           }
-          
+
           // Filter by search query if provided - enhanced to search in profile data
           let searchMatch = true;
           if (urlSearchQuery) {
@@ -1450,7 +1450,7 @@ const CitySearchResults = () => {
             ].filter(Boolean).map(s => s.toLowerCase());
             const specialty = (user.specialite || '').toLowerCase();
             const address = (user.adresse || '').toLowerCase();
-            
+
             // Also search in profile data if available
             let profileSpecialty = '';
             if (user.profile_data && user.profile_data.specialty) {
@@ -1467,21 +1467,21 @@ const CitySearchResults = () => {
               user.profile_data?.description,
             ].filter(Boolean).map((s) => String(s).toLowerCase());
 
-            searchMatch = nameCandidates.some(n => n.includes(query)) || 
-                         specialty.includes(query) || 
-                         address.includes(query) ||
-                         profileSpecialty.includes(query) ||
-                         descriptionTexts.some(d => d.includes(query)) ||
-                         userCity.toLowerCase().includes(query);
+            searchMatch = nameCandidates.some(n => n.includes(query)) ||
+              specialty.includes(query) ||
+              address.includes(query) ||
+              profileSpecialty.includes(query) ||
+              descriptionTexts.some(d => d.includes(query)) ||
+              userCity.toLowerCase().includes(query);
           }
-          
+
           // Specialty/category filters are applied later on top of base results
           const specialtyMatch = true;
-          
+
           const finalMatch = locationMatch && searchMatch && specialtyMatch;
           if (!finalMatch) {
           }
-          
+
           return finalMatch;
         });
 
@@ -1499,10 +1499,10 @@ const CitySearchResults = () => {
         } catch (e) {
           // no-op
         }
-        
+
         // Base results (before category filters)
         setBaseResults(filteredUsers);
-        
+
       } catch (error) {
         console.error("Error fetching search results:", error);
         setDoctors([]);
@@ -1512,19 +1512,19 @@ const CitySearchResults = () => {
         setLoading(false);
       }
     };
-    
+
     fetchResults();
   }, [city, urlSearchQuery, selectedSpecialties]);
 
   // Apply filters on top of base results and update displayed list
   useEffect(() => {
     let filtered = baseResults;
-    
+
     // Apply specialty filters
     if (selectedSpecialties.length > 0) {
       filtered = applyCategoryFilters(filtered, selectedSpecialties);
     }
-    
+
     // Apply time filters
     if (selectedTimeSlots.length > 0) {
       // Weekend availability: keep entities that work on Saturday or Sunday based on working days metadata
@@ -1557,12 +1557,12 @@ const CitySearchResults = () => {
       // Time-of-day filters (Matin/Après-midi/Soir) require explicit schedule slots which are not available yet.
       // Keep them as UI-only for now to maintain URL-sync and UX consistency.
     }
-    
+
     // Apply availability filters (placeholder for now)
     if (selectedAvailability.length > 0) {
       // TODO: Implement availability filtering logic
     }
-    
+
     setDoctors(filtered);
     setTotalResults(filtered.length);
     setCurrentPage(1);
@@ -1603,7 +1603,7 @@ const CitySearchResults = () => {
     currentPage * resultsPerPage
   );
   const totalPages = Math.ceil(sortedDoctors.length / resultsPerPage);
-  
+
   // Map marker -> list card: focus and highlight
   const focusProfile = useCallback((targetId) => {
     try {
@@ -1619,11 +1619,11 @@ const CitySearchResults = () => {
           const el = document.getElementById(`result-card-${targetId}`);
           if (el) {
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            try { el.focus({ preventScroll: true }); } catch (_) {}
+            try { el.focus({ preventScroll: true }); } catch (_) { }
           }
         });
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [getAllResults, resultsPerPage, currentPage]);
 
   // Expose focusProfile to map marker click handlers
@@ -1638,7 +1638,7 @@ const CitySearchResults = () => {
       const el = document.getElementById(`result-card-${highlightId}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        try { el.focus({ preventScroll: true }); } catch (_) {}
+        try { el.focus({ preventScroll: true }); } catch (_) { }
       }
     }, 60);
     const clear = setTimeout(() => setHighlightId(null), 2200);
@@ -1648,70 +1648,70 @@ const CitySearchResults = () => {
     };
   }, [highlightId, currentPage]);
 
-// Format user data for display
-const formatUserForDisplay = (user) => {
-const roleName = user.role?.name || user.role || user.role_name || user.type || '';
-const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
-const orgName = user.nom_clinique || user.nom_pharmacie || user.nom_parapharmacie || user.nom_labo || user.nom_centre || user.org_name || user.name;
-let displayName = orgName || fullName || 'Professionnel de santé';
+  // Format user data for display
+  const formatUserForDisplay = (user) => {
+    const roleName = user.role?.name || user.role || user.role_name || user.type || '';
+    const fullName = `${user.prenom || user.first_name || ''} ${user.nom || user.last_name || ''}`.trim();
+    const orgName = user.nom_clinique || user.nom_pharmacie || user.nom_parapharmacie || user.nom_labo || user.nom_centre || user.org_name || user.name;
+    let displayName = orgName || fullName || 'Professionnel de santé';
 
-let category = 'Professionnel';
-let title = '';
+    let category = 'Professionnel';
+    let title = '';
 
-const roleStr = (roleName || '').toLowerCase();
-// Explicitly enforce clinic name display for clinic entities
-if (roleStr === 'clinique' || (user.type || '').toLowerCase() === 'clinique' || (user.role_name || '').toLowerCase() === 'clinique') {
-  displayName = user.nom_clinique || user.org_name || user.name || fullName || 'Clinique';
-  title = '';
-  category = 'Clinique';
-}
-if (roleStr === 'medecin' || roleStr === 'doctor') {
-  category = 'Médecin';
-  title = 'Dr.';
-} else if (roleStr === 'kine') {
-  category = 'Kinésithérapeute';
-} else if (roleStr === 'orthophoniste') {
-  category = 'Orthophoniste';
-} else if (roleStr === 'psychologue') {
-  category = 'Psychologue';
-} else if (roleStr === 'pharmacie') {
-  category = 'Pharmacie';
-} else if (roleStr === 'parapharmacie') {
-  category = 'Parapharmacie';
-} else if (roleStr === 'labo_analyse') {
-  category = "Laboratoire d'analyses";
-} else if (roleStr === 'centre_radiologie') {
-  category = 'Centre de radiologie';
-}
+    const roleStr = (roleName || '').toLowerCase();
+    // Explicitly enforce clinic name display for clinic entities
+    if (roleStr === 'clinique' || (user.type || '').toLowerCase() === 'clinique' || (user.role_name || '').toLowerCase() === 'clinique') {
+      displayName = user.nom_clinique || user.org_name || user.name || fullName || 'Clinique';
+      title = '';
+      category = 'Clinique';
+    }
+    if (roleStr === 'medecin' || roleStr === 'doctor') {
+      category = 'Médecin';
+      title = 'Dr.';
+    } else if (roleStr === 'kine') {
+      category = 'Kinésithérapeute';
+    } else if (roleStr === 'orthophoniste') {
+      category = 'Orthophoniste';
+    } else if (roleStr === 'psychologue') {
+      category = 'Psychologue';
+    } else if (roleStr === 'pharmacie') {
+      category = 'Pharmacie';
+    } else if (roleStr === 'parapharmacie') {
+      category = 'Parapharmacie';
+    } else if (roleStr === 'labo_analyse') {
+      category = "Laboratoire d'analyses";
+    } else if (roleStr === 'centre_radiologie') {
+      category = 'Centre de radiologie';
+    }
 
-// Handle specialty from profile data or user data
-let displaySpecialty = user.specialite || user.specialty || category;
-if (user.profile_data && user.profile_data.specialty) {
-  if (Array.isArray(user.profile_data.specialty)) {
-    displaySpecialty = user.profile_data.specialty[0] || category;
-  } else if (typeof user.profile_data.specialty === 'string') {
-    displaySpecialty = user.profile_data.specialty || category;
-  }
-} else if (Array.isArray(displaySpecialty)) {
-  displaySpecialty = displaySpecialty[0] || category;
-}
-if (typeof displaySpecialty === 'string') {
-  displaySpecialty = displaySpecialty.replace(/^\["?|"?\]$/g, '').replace(/"/g, '');
-}
+    // Handle specialty from profile data or user data
+    let displaySpecialty = user.specialite || user.specialty || category;
+    if (user.profile_data && user.profile_data.specialty) {
+      if (Array.isArray(user.profile_data.specialty)) {
+        displaySpecialty = user.profile_data.specialty[0] || category;
+      } else if (typeof user.profile_data.specialty === 'string') {
+        displaySpecialty = user.profile_data.specialty || category;
+      }
+    } else if (Array.isArray(displaySpecialty)) {
+      displaySpecialty = displaySpecialty[0] || category;
+    }
+    if (typeof displaySpecialty === 'string') {
+      displaySpecialty = displaySpecialty.replace(/^\["?|"?\]$/g, '').replace(/"/g, '');
+    }
 
-return {
-  ...user,
-  displayName,
-  title,
-  category,
-  specialty: displaySpecialty,
-  location: user.ville || user.profile_data?.ville || user.city || user.adresse || user.address || city,
-  phone: user.telephone || user.phone || user.profile_data?.telephone || '',
-  displayImage: pickProfileImage(user),
-};
-};
+    return {
+      ...user,
+      displayName,
+      title,
+      category,
+      specialty: displaySpecialty,
+      location: user.ville || user.profile_data?.ville || user.city || user.adresse || user.address || city,
+      phone: user.telephone || user.phone || user.profile_data?.telephone || '',
+      displayImage: pickProfileImage(user),
+    };
+  };
 
-// ...
+  // ...
 
   // Build next URL with filters and optional city clear
   const navigateWithFilters = ({
@@ -1791,11 +1791,11 @@ return {
     { label: 'Centre de radiologie', value: 'Centre de radiologie' },
   ];
 
-   const overlayEntering = mobilePanelEntering || desktopPanelEntering;
+  const overlayEntering = mobilePanelEntering || desktopPanelEntering;
 
-return (
-  <>
-    <style>{`
+  return (
+    <>
+      <style>{`
       @keyframes fadeInUp {
         from {
           opacity: 0;
@@ -1818,918 +1818,913 @@ return (
         }
       }
     `}</style>
-    <div className="min-h-screen bg-slate-50">
-    {/* Doctolib-style Header */}
-    <header className="fixed top-0 left-0 right-0 z-50 bg-white shadow-sm border-b border-gray-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <div className="flex items-center">
-            <button
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-            >
-              <img
-                src="/visante.png"
-                alt="Vi-santé logo"
-                className="h-8 w-auto"
-              />
-              <span className="text-2xl font-bold text-blue-600">
-                Vi-santé
-              </span>
-            </button>
-          </div>
-          
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center space-x-8">
-            {/* Navigation items removed as requested */}
-          </nav>
-          
-          {/* Desktop Auth Buttons / User Space */}
-          <div className="hidden md:flex items-center space-x-3">
-            {effectiveUser ? (
-              <>
-                <button 
-                  onClick={() => navigate(effectiveIsPatient ? '/patient' : '/doc')}
-                  className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
+      <div className="min-h-screen bg-slate-50">
+        {/* Doctolib-style Header */}
+        <header className="fixed top-0 left-0 right-0 z-50 bg-white shadow-sm border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between h-16">
+              {/* Logo */}
+              <div className="flex items-center">
+                <button
+                  onClick={() => navigate('/')}
+                  className="flex items-center gap-2 hover:opacity-80 transition-opacity"
                 >
-                  <FaUser className="h-4 w-4" />
-                  <span className="text-sm font-medium">Mon espace</span>
+                  <img
+                    src="/visante.png"
+                    alt="Vi-santé logo"
+                    className="h-8 w-auto"
+                  />
+                  <span className="text-2xl font-bold text-blue-600">
+                    Vi-santé
+                  </span>
                 </button>
-                <button 
-                  onClick={handleLogout}
-                  className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
-                >
-                  <FaSignOutAlt className="h-4 w-4" />
-                  <span className="text-sm font-medium">Déconnexion</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button 
-                  onClick={() => navigate('/practitioner-connect')}
-                  className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
-                >
-                  Vous êtes praticien ?
-                </button>
-                <button 
-                  onClick={() => navigate('/patient-auth')}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors"
-                >
-                  Portail Patient
-                </button>
-              </>
-            )}
-          </div>
-          
-          {/* Mobile Menu Button */}
-          <div className="md:hidden">
-            <button
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2 text-gray-600 hover:text-blue-600 transition-colors p-2"
-            >
-              <FaArrowLeft className="h-4 w-4" />
-              <span className="font-medium text-sm">Retour</span>
-            </button>
-          </div>  
-        </div>
-      </div>
-    </header>
+              </div>
 
-    {/* Simple Header (hidden - Doctolib layout) */}
-    <div className="hidden">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-semibold text-gray-900">
-              {city && city !== 'Toutes les villes' ? `Professionnels de santé à ${city}` : 'Tous les professionnels de santé'}
-            </h1>
-            <p className="text-sm text-gray-600">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-3 w-3" />
-                    <input
-                      type="text"
-                      placeholder="Rechercher..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
+              {/* Desktop Navigation */}
+              <nav className="hidden md:flex items-center space-x-8">
+                {/* Navigation items removed as requested */}
+              </nav>
+
+              {/* Desktop Auth Buttons / User Space */}
+              <div className="hidden md:flex items-center space-x-3">
+                {effectiveUser ? (
+                  <>
+                    <button
+                      onClick={() => navigate(effectiveIsPatient ? '/patient' : '/doc')}
+                      className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors p-2 rounded-lg hover:bg-blue-50"
+                    >
+                      <FaUser className="h-4 w-4" />
+                      <span className="text-sm font-medium">Mon espace</span>
+                    </button>
+                    <button
+                      onClick={handleLogout}
+                      className="flex items-center gap-2 text-gray-700 hover:text-red-600 transition-colors p-2 rounded-lg hover:bg-red-50"
+                    >
+                      <FaSignOutAlt className="h-4 w-4" />
+                      <span className="text-sm font-medium">Déconnexion</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => navigate('/practitioner-connect')}
+                      className="px-4 py-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
+                    >
+                      Vous êtes praticien ?
+                    </button>
+                    <button
+                      onClick={() => navigate('/patient-auth')}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors"
+                    >
+                      Portail Patient
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* Mobile Menu Button */}
+              <div className="md:hidden">
+                <button
+                  onClick={() => navigate('/')}
+                  className="flex items-center gap-2 text-gray-600 hover:text-blue-600 transition-colors p-2"
+                >
+                  <FaArrowLeft className="h-4 w-4" />
+                  <span className="font-medium text-sm">Retour</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Simple Header (hidden - Doctolib layout) */}
+        <div className="hidden">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-lg font-semibold text-gray-900">
+                  {city && city !== 'Toutes les villes' ? `Professionnels de santé à ${city}` : 'Tous les professionnels de santé'}
+                </h1>
+                <p className="text-sm text-gray-600">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-3 w-3" />
+                        <input
+                          type="text"
+                          placeholder="Rechercher..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className="pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                        />
+                      </div>
+
+                      <button
+                        onClick={handleSearch}
+                        className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                      >
+                        Rechercher
+                      </button>
+                    </div>
                   </div>
-                  
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Doctolib-like Search & Filter Section */}
+        <div className="bg-gradient-to-r from-blue-700 to-blue-600 pt-6 pb-8 mt-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="bg-white rounded-xl shadow-md" style={{ overflow: 'visible' }}>
+              <div className="flex flex-col md:flex-row" style={{ overflow: 'visible' }}>
+                <div className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r">
+                  <FaSearch className="text-gray-400 h-5 w-5 ml-1" />
+                  <input
+                    type="text"
+                    placeholder="Rechercher..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { navigateWithFilters({}); } }}
+                    className="w-full outline-none text-sm py-2"
+                  />
+                </div>
+                <div
+                  ref={cityDropdownRef}
+                  className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r relative city-dropdown"
+                  style={{ overflow: 'visible' }}
+                  onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
+                >
+                  <FaMapMarkerAlt className="text-gray-400 h-5 w-5 ml-1" />
+                  <input
+                    type="text"
+                    placeholder="Casablanca"
+                    value={cityInput}
+                    onChange={(e) => { setCityInput(e.target.value); setCityQuery(e.target.value); setShowCityDropdown(true); }}
+                    onFocus={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearch(cityInput); } }}
+                    className="w-full outline-none text-sm py-2"
+                  />
                   <button
-                    onClick={handleSearch}
-                    className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                    type="button"
+                    className="ml-2 text-gray-500 hover:text-gray-700"
+                    aria-label="Ouvrir la liste des villes"
+                    onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
                   >
-                    Rechercher
+                    <FaChevronDown className="h-4 w-4" />
                   </button>
+                  {showCityDropdown && (
+                    <div className="absolute z-50 top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1" style={{ maxHeight: '220px', overflowY: 'hidden', minWidth: '200px' }}>
+                      <div
+                        className="p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 text-gray-900 font-medium flex items-center"
+                        onClick={() => {
+                          const value = "Toutes les villes";
+                          setCityInput(value);
+                          setCityQuery('');
+                          setShowCityDropdown(false);
+                          handleSearch(value);
+                        }}
+                      >
+                        Toutes les villes
+                      </div>
+                      <div className="overflow-y-auto" style={{ maxHeight: '144px', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }} onWheel={(e) => e.stopPropagation()}>
+                        {filteredCities.length > 0 ? (
+                          filteredCities.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => {
+                                setCityInput(c);
+                                setCityQuery('');
+                                setShowCityDropdown(false);
+                                handleSearch(c);
+                              }}
+                              className="w-full text-left p-3 hover:bg-gray-50 active:bg-gray-100 border-b border-gray-100 last:border-b-0 text-gray-900 flex items-center"
+                            >
+                              {c}
+                            </button>
+                          ))
+                        ) : (
+                          <div className="p-3 text-sm text-gray-500">Aucune ville</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <button onClick={handleSearch} className="bg-blue-700 hover:bg-blue-800 text-white px-5 py-3 md:px-6 text-sm font-semibold">Rechercher</button>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 mt-4 text-sm">
+              <div className="relative" ref={filterButtonRef}>
+                <button
+                  onClick={() => {
+                    if (showFilterDropdown) {
+                      closeFilterPanel();
+                    } else {
+                      setShowFilterDropdown(true);
+                    }
+                  }}
+                  aria-expanded={showFilterDropdown}
+                  aria-controls="filter-panel-overlay"
+                  aria-haspopup="dialog"
+                  className={`bg-white/10 text-white hover:bg-white/20 px-3 py-2 rounded-md flex items-center gap-2 transition-all duration-200 ease-out transform hover:scale-105 active:scale-95 ${showFilterDropdown ? 'bg-white/20 shadow-lg' : ''
+                    }`}
+                >
+                  <FaFilter className={`h-4 w-4 transition-transform duration-200 ${showFilterDropdown ? 'rotate-180' : 'rotate-0'
+                    }`} />
+                  <span className="transition-all duration-200">Filtres</span>
+                  {(selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length) > 0 && (
+                    <span className="bg-white text-gray-700 border border-gray-200 text-xs px-1.5 py-0.5 rounded-full ml-1 animate-pulse">
+                      {selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length}
+                    </span>
+                  )}
+                </button>
+
+                {/* Left-side filter panel is rendered within the main grid to push content. */}
+              </div>
+              <div className="ml-auto hidden md:flex items-center gap-2 bg-white rounded-md px-3 py-2 text-gray-700">
+                <span className="text-xs text-gray-500">Trier</span>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="text-xs outline-none">
+                  <option value="relevance">Pertinence</option>
+                  <option value="name_asc">Nom A-Z</option>
+                  <option value="name_desc">Nom Z-A</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-3 text-white/90 text-sm">
+              <span className="font-semibold">{totalResults}</span> résultat{totalResults !== 1 ? 's' : ''}{city && city !== 'undefined' && (<span> à <span className="font-semibold">{city}</span></span>)}
+            </div>
+
+            {/* Active filters chips */}
+            {(searchQuery || selectedSpecialties.length > 0 || selectedTimeSlots.length > 0 || selectedAvailability.length > 0 || (city && String(city).toLowerCase() !== 'toutes les villes')) && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {city && String(city).toLowerCase() !== 'toutes les villes' && (
+                  <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                    <span className="mr-1">{city}</span>
+                    <button
+                      onClick={() => { setCityInput(''); navigateWithFilters({ clearCity: true }); }}
+                      className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                      aria-label="Retirer la ville"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
+                {searchQuery && (
+                  <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                    <span className="mr-1">Recherche: {searchQuery}</span>
+                    <button
+                      onClick={() => { setSearchQuery(''); navigateWithFilters({ q: '' }); }}
+                      className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                      aria-label="Effacer la recherche"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
+                {selectedSpecialties.map((s) => (
+                  <span key={s} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                    <span className="mr-1">{s}</span>
+                    <button
+                      onClick={() => {
+                        const next = selectedSpecialties.filter(x => x !== s);
+                        setSelectedSpecialties(next);
+                        navigateWithFilters({ specialties: next });
+                      }}
+                      className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                      aria-label={`Retirer ${s}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {selectedTimeSlots.map((t) => (
+                  <span key={t} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                    <span className="mr-1">{t}</span>
+                    <button
+                      onClick={() => {
+                        const next = selectedTimeSlots.filter(x => x !== t);
+                        setSelectedTimeSlots(next);
+                        navigateWithFilters({ times: next });
+                      }}
+                      className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                      aria-label={`Retirer ${t}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {selectedAvailability.map((a) => (
+                  <span key={a} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
+                    <span className="mr-1">{a}</span>
+                    <button
+                      onClick={() => {
+                        const next = selectedAvailability.filter(x => x !== a);
+                        setSelectedAvailability(next);
+                        navigateWithFilters({ availability: next });
+                      }}
+                      className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
+                      aria-label={`Retirer ${a}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <button
+                  onClick={clearFilters}
+                  className="text-white/90 underline text-xs ml-1 hover:text-white"
+                >
+                  Effacer tout
+                </button>
+              </div>
+            )}
+
+          </div>
+        </div>
+
+
+        {/* Off-canvas Filter Panel (overlay, does not shift layout) */}
+        {showFilterDropdown && (
+          <div className="fixed inset-0 z-50">
+            <div
+              className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-all duration-300 ease-out ${overlayEntering ? 'opacity-100' : 'opacity-0'}`}
+              aria-hidden="true"
+            ></div>
+            <aside
+              id="filter-panel-overlay"
+              ref={filterPanelMobileRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="filter-panel-overlay-title"
+              className={`absolute inset-y-0 left-0 w-5/6 md:w-[420px] max-w-md bg-white shadow-2xl p-4 overflow-y-auto transform transition-all duration-300 ease-out ${overlayEntering ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0'}`}
+              onKeyDown={handleMobileKeyDown}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3
+                  id="filter-panel-overlay-title"
+                  ref={mobilePanelTitleRef}
+                  tabIndex={-1}
+                  className="font-semibold text-gray-900"
+                >
+                  Filtres
+                </h3>
+                <button onClick={clearFilters} className="text-xs text-gray-500 hover:text-gray-700">Effacer tout</button>
+              </div>
+              <div className="mb-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">Spécialité</h4>
+                <div className="space-y-1 max-h-40 overflow-y-auto">
+                  {['Médecin', 'Kinésithérapeute', 'Orthophoniste', 'Psychologue', 'Clinique', 'Pharmacie', 'Parapharmacie', "Laboratoire d'analyses", 'Centre de radiologie'].map((specialty) => (
+                    <label
+                      key={specialty}
+                      className="relative flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedSpecialties.includes(specialty)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedSpecialties([...selectedSpecialties, specialty]);
+                          } else {
+                            setSelectedSpecialties(selectedSpecialties.filter(s => s !== specialty));
+                          }
+                        }}
+                        className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1"
+                      />
+                      <span className="text-gray-700">{specialty}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    {/* Doctolib-like Search & Filter Section */}
-    <div className="bg-gradient-to-r from-blue-700 to-blue-600 pt-6 pb-8 mt-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-xl shadow-md" style={{ overflow: 'visible' }}>
-          <div className="flex flex-col md:flex-row" style={{ overflow: 'visible' }}>
-            <div className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r">
-              <FaSearch className="text-gray-400 h-5 w-5 ml-1" />
-              <input
-                type="text"
-                placeholder="Rechercher..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { navigateWithFilters({}); } }}
-                className="w-full outline-none text-sm py-2"
-              />
-            </div>
-            <div
-              ref={cityDropdownRef}
-              className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r relative city-dropdown"
-              style={{ overflow: 'visible' }}
-              onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
-            >
-              <FaMapMarkerAlt className="text-gray-400 h-5 w-5 ml-1" />
-              <input
-                type="text"
-                placeholder="Casablanca"
-                value={cityInput}
-                onChange={(e) => { setCityInput(e.target.value); setCityQuery(e.target.value); setShowCityDropdown(true); }}
-                onFocus={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearch(cityInput); } }}
-                className="w-full outline-none text-sm py-2"
-              />
-              <button
-                type="button"
-                className="ml-2 text-gray-500 hover:text-gray-700"
-                aria-label="Ouvrir la liste des villes"
-                onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
-              >
-                <FaChevronDown className="h-4 w-4" />
-              </button>
-              {showCityDropdown && (
-                <div className="absolute z-50 top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1" style={{ maxHeight: '220px', overflowY: 'hidden', minWidth: '200px' }}>
-                  <div
-                    className="p-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer border-b border-gray-100 text-gray-900 font-medium flex items-center"
-                    onClick={() => {
-                      const value = "Toutes les villes";
-                      setCityInput(value);
-                      setCityQuery('');
-                      setShowCityDropdown(false);
-                      handleSearch(value);
-                    }}
-                  >
-                    Toutes les villes
-                  </div>
-                  <div className="overflow-y-auto" style={{ maxHeight: '144px', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }} onWheel={(e) => e.stopPropagation()}>
-                    {filteredCities.length > 0 ? (
-                      filteredCities.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => {
-                            setCityInput(c);
-                            setCityQuery('');
-                            setShowCityDropdown(false);
-                            handleSearch(c);
-                          }}
-                          className="w-full text-left p-3 hover:bg-gray-50 active:bg-gray-100 border-b border-gray-100 last:border-b-0 text-gray-900 flex items-center"
-                        >
-                          {c}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="p-3 text-sm text-gray-500">Aucune ville</div>
-                    )}
-                  </div>
+              <div className="mb-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">Horaires</h4>
+                <div className="space-y-1">
+                  {['Matin (8h-12h)', 'Après-midi (12h-18h)', 'Soir (18h-20h)', 'Weekend disponible', 'Garde'].map((timeSlot) => (
+                    <label key={timeSlot} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
+                      <input type="checkbox" checked={selectedTimeSlots.includes(timeSlot)} onChange={(e) => { if (e.target.checked) { setSelectedTimeSlots([...selectedTimeSlots, timeSlot]); } else { setSelectedTimeSlots(selectedTimeSlots.filter(t => t !== timeSlot)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
+                      <span className="text-gray-700">{timeSlot}</span>
+                    </label>
+                  ))}
                 </div>
-              )}
-            </div>
-            <button onClick={handleSearch} className="bg-blue-700 hover:bg-blue-800 text-white px-5 py-3 md:px-6 text-sm font-semibold">Rechercher</button>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 mt-4 text-sm">
-          <div className="relative" ref={filterButtonRef}>
-            <button 
-              onClick={() => {
-                if (showFilterDropdown) {
-                  closeFilterPanel();
-                } else {
-                  setShowFilterDropdown(true);
-                }
-              }}
-              aria-expanded={showFilterDropdown}
-              aria-controls="filter-panel-overlay"
-              aria-haspopup="dialog"
-              className={`bg-white/10 text-white hover:bg-white/20 px-3 py-2 rounded-md flex items-center gap-2 transition-all duration-200 ease-out transform hover:scale-105 active:scale-95 ${
-                showFilterDropdown ? 'bg-white/20 shadow-lg' : ''
-              }`}
-            >
-              <FaFilter className={`h-4 w-4 transition-transform duration-200 ${
-                showFilterDropdown ? 'rotate-180' : 'rotate-0'
-              }`} /> 
-              <span className="transition-all duration-200">Filtres</span>
-              {(selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length) > 0 && (
-                <span className="bg-white text-gray-700 border border-gray-200 text-xs px-1.5 py-0.5 rounded-full ml-1 animate-pulse">
-                  {selectedSpecialties.length + selectedTimeSlots.length + selectedAvailability.length}
-                </span>
-              )}
-            </button>
-            
-            {/* Left-side filter panel is rendered within the main grid to push content. */}
-          </div>
-          <div className="ml-auto hidden md:flex items-center gap-2 bg-white rounded-md px-3 py-2 text-gray-700">
-            <span className="text-xs text-gray-500">Trier</span>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="text-xs outline-none">
-              <option value="relevance">Pertinence</option>
-              <option value="name_asc">Nom A-Z</option>
-              <option value="name_desc">Nom Z-A</option>
-            </select>
-          </div>
-        </div>
-        <div className="mt-3 text-white/90 text-sm">
-          <span className="font-semibold">{totalResults}</span> résultat{totalResults !== 1 ? 's' : ''}{city && city !== 'undefined' && (<span> à <span className="font-semibold">{city}</span></span>)}
-        </div>
-
-        {/* Active filters chips */}
-        {(searchQuery || selectedSpecialties.length > 0 || selectedTimeSlots.length > 0 || selectedAvailability.length > 0 || (city && String(city).toLowerCase() !== 'toutes les villes')) && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {city && String(city).toLowerCase() !== 'toutes les villes' && (
-              <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
-                <span className="mr-1">{city}</span>
-                <button
-                  onClick={() => { setCityInput(''); navigateWithFilters({ clearCity: true }); }}
-                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
-                  aria-label="Retirer la ville"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-            {searchQuery && (
-              <span className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
-                <span className="mr-1">Recherche: {searchQuery}</span>
-                <button
-                  onClick={() => { setSearchQuery(''); navigateWithFilters({ q: '' }); }}
-                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
-                  aria-label="Effacer la recherche"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-            {selectedSpecialties.map((s) => (
-              <span key={s} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
-                <span className="mr-1">{s}</span>
-                <button
-                  onClick={() => {
-                    const next = selectedSpecialties.filter(x => x !== s);
-                    setSelectedSpecialties(next);
-                    navigateWithFilters({ specialties: next });
-                  }}
-                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
-                  aria-label={`Retirer ${s}`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            {selectedTimeSlots.map((t) => (
-              <span key={t} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
-                <span className="mr-1">{t}</span>
-                <button
-                  onClick={() => {
-                    const next = selectedTimeSlots.filter(x => x !== t);
-                    setSelectedTimeSlots(next);
-                    navigateWithFilters({ times: next });
-                  }}
-                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
-                  aria-label={`Retirer ${t}`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            {selectedAvailability.map((a) => (
-              <span key={a} className="inline-flex items-center bg-white text-gray-700 border border-gray-200 px-2 py-1 rounded-full text-xs shadow-sm">
-                <span className="mr-1">{a}</span>
-                <button
-                  onClick={() => {
-                    const next = selectedAvailability.filter(x => x !== a);
-                    setSelectedAvailability(next);
-                    navigateWithFilters({ availability: next });
-                  }}
-                  className="ml-1 rounded-full p-0.5 hover:bg-gray-100"
-                  aria-label={`Retirer ${a}`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <button
-              onClick={clearFilters}
-              className="text-white/90 underline text-xs ml-1 hover:text-white"
-            >
-              Effacer tout
-            </button>
+              </div>
+              <div className="mb-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">Disponibilité</h4>
+                <div className="space-y-1">
+                  {['Disponible aujourd\'hui', 'Disponible cette semaine', 'Disponible ce mois'].map((availability) => (
+                    <label key={availability} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
+                      <input type="checkbox" checked={selectedAvailability.includes(availability)} onChange={(e) => { if (e.target.checked) { setSelectedAvailability([...selectedAvailability, availability]); } else { setSelectedAvailability(selectedAvailability.filter(a => a !== availability)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
+                      <span className="text-gray-700">{availability}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2 pt-3 border-t">
+                <button onClick={() => setShowFilterDropdown(false)} className="flex-1 px-3 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-50 transition-all duration-200 hover:scale-105 active:scale-95">Annuler</button>
+                <button onClick={applyFilters} className="flex-1 px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-all duration-200 hover:scale-105 active:scale-95 hover:shadow-md">Appliquer</button>
+              </div>
+            </aside>
           </div>
         )}
 
-      </div>
-    </div>
+        {/* Main Content */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Results list (left) */}
+            <div className={`order-2 lg:order-1 lg:col-span-8`}>
 
-
-    {/* Off-canvas Filter Panel (overlay, does not shift layout) */}
-    {showFilterDropdown && (
-      <div className="fixed inset-0 z-50">
-        <div
-          className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-all duration-300 ease-out ${overlayEntering ? 'opacity-100' : 'opacity-0'}`}
-          aria-hidden="true"
-        ></div>
-        <aside
-          id="filter-panel-overlay"
-          ref={filterPanelMobileRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="filter-panel-overlay-title"
-          className={`absolute inset-y-0 left-0 w-5/6 md:w-[420px] max-w-md bg-white shadow-2xl p-4 overflow-y-auto transform transition-all duration-300 ease-out ${overlayEntering ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0'}`}
-          onKeyDown={handleMobileKeyDown}
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3
-              id="filter-panel-overlay-title"
-              ref={mobilePanelTitleRef}
-              tabIndex={-1}
-              className="font-semibold text-gray-900"
-            >
-              Filtres
-            </h3>
-            <button onClick={clearFilters} className="text-xs text-gray-500 hover:text-gray-700">Effacer tout</button>
-          </div>
-          <div className="mb-4">
-            <h4 className="text-sm font-medium text-gray-700 mb-2">Spécialité</h4>
-            <div className="space-y-1 max-h-40 overflow-y-auto">
-              {['Médecin','Kinésithérapeute','Orthophoniste','Psychologue','Clinique','Pharmacie','Parapharmacie',"Laboratoire d'analyses",'Centre de radiologie'].map((specialty) => (
-                <label
-                  key={specialty}
-                  className="relative flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedSpecialties.includes(specialty)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedSpecialties([...selectedSpecialties, specialty]);
-                      } else {
-                        setSelectedSpecialties(selectedSpecialties.filter(s => s !== specialty));
-                      }
-                    }}
-                    className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1"
-                  />
-                  <span className="text-gray-700">{specialty}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="mb-4">
-            <h4 className="text-sm font-medium text-gray-700 mb-2">Horaires</h4>
-            <div className="space-y-1">
-              {['Matin (8h-12h)','Après-midi (12h-18h)','Soir (18h-20h)','Weekend disponible','Garde'].map((timeSlot) => (
-                <label key={timeSlot} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
-                  <input type="checkbox" checked={selectedTimeSlots.includes(timeSlot)} onChange={(e) => { if (e.target.checked) { setSelectedTimeSlots([...selectedTimeSlots, timeSlot]); } else { setSelectedTimeSlots(selectedTimeSlots.filter(t => t !== timeSlot)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
-                  <span className="text-gray-700">{timeSlot}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="mb-4">
-            <h4 className="text-sm font-medium text-gray-700 mb-2">Disponibilité</h4>
-            <div className="space-y-1">
-              {['Disponible aujourd\'hui','Disponible cette semaine','Disponible ce mois'].map((availability) => (
-                <label key={availability} className="flex items-center space-x-2 text-sm hover:bg-gray-50 p-1 rounded">
-                  <input type="checkbox" checked={selectedAvailability.includes(availability)} onChange={(e) => { if (e.target.checked) { setSelectedAvailability([...selectedAvailability, availability]); } else { setSelectedAvailability(selectedAvailability.filter(a => a !== availability)); } }} className="w-3 h-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500 focus:ring-1" />
-                  <span className="text-gray-700">{availability}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="flex gap-2 pt-3 border-t">
-                <button onClick={() => setShowFilterDropdown(false)} className="flex-1 px-3 py-2 text-sm text-gray-700 border border-gray-300 rounded hover:bg-gray-50 transition-all duration-200 hover:scale-105 active:scale-95">Annuler</button>
-            <button onClick={applyFilters} className="flex-1 px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-all duration-200 hover:scale-105 active:scale-95 hover:shadow-md">Appliquer</button>
-          </div>
-        </aside>
-      </div>
-    )}
-
-    {/* Main Content */}
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Results list (left) */}
-        <div className={`order-2 lg:order-1 lg:col-span-8`}>
-
-        {loading ? (
-          <div className="space-y-4">
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="bg-white border border-gray-200 p-3 rounded-lg">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3 flex-1">
-                    <div className="w-10 h-10 bg-gray-100 rounded-full animate-pulse" />
-                    <div className="flex-1">
-                      <div className="h-3 w-40 bg-gray-100 rounded animate-pulse mb-2" />
-                      <div className="h-2 w-56 bg-gray-100 rounded animate-pulse mb-1" />
-                      <div className="h-2 w-32 bg-gray-100 rounded animate-pulse" />
+              {loading ? (
+                <div className="space-y-4">
+                  {[...Array(6)].map((_, i) => (
+                    <div key={i} className="bg-white border border-gray-200 p-3 rounded-lg">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-3 flex-1">
+                          <div className="w-10 h-10 bg-gray-100 rounded-full animate-pulse" />
+                          <div className="flex-1">
+                            <div className="h-3 w-40 bg-gray-100 rounded animate-pulse mb-2" />
+                            <div className="h-2 w-56 bg-gray-100 rounded animate-pulse mb-1" />
+                            <div className="h-2 w-32 bg-gray-100 rounded animate-pulse" />
+                          </div>
+                        </div>
+                        <div className="w-28 h-8 bg-gray-100 rounded animate-pulse" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="w-28 h-8 bg-gray-100 rounded animate-pulse" />
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
-        ) : paginatedResults.length > 0 ? (
-          <div className="space-y-4">
-            {paginatedResults.map((user, index) => {
-              const formattedUser = formatUserForDisplay(user);
-              const profileData = user.profile_data || {};
-              const horaireStartRaw = (user.horaire_start || profileData.horaire_start || '08:00:00');
-              const horaireEndRaw = (user.horaire_end || profileData.horaire_end || '18:00:00');
-              const horaireStart = String(horaireStartRaw).substring(0, 5);
-              const horaireEnd = String(horaireEndRaw).substring(0, 5);
-              const hasExplicitHours = !!((user.horaire_start || profileData.horaire_start) && (user.horaire_end || profileData.horaire_end));
-              const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
-              const actionsAllowed = rawRole !== 'pharmacie' && rawRole !== 'parapharmacie';
-              const roleLabelValue = roleToLabel(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || '')));
-              const openState = (() => {
-                // Show open/closed for clinics and laboratories even if hours are not explicitly set
-                const isClinic = rawRole === 'clinique';
-                const isLab = rawRole === 'labo_analyse' || rawRole === 'centre_radiologie';
-                const considerHours = hasExplicitHours || isClinic || isLab;
-                if (!considerHours) return null;
-                try {
-                  const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
-                  const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
-                  if ([sh, sm, eh, em].some(isNaN)) return null;
-                  const now = new Date();
-                  const nowMin = now.getHours() * 60 + now.getMinutes();
-                  const startMin = sh * 60 + sm;
-                  const endMin = eh * 60 + em;
-                  if (endMin < startMin) {
-                    return nowMin >= startMin || nowMin <= endMin;
-                  }
-                  return nowMin >= startMin && nowMin <= endMin;
-                } catch (_) {
-                  return null;
-                }
-              })();
-              return (
-                <div
-                  id={`result-card-${user.id}`}
-                  key={`${animationKey}-${user.id}`}
-                  className={`bg-white ${highlightId === user.id ? 'border-2 border-blue-500 bg-blue-50' : 'border border-blue-200'} rounded-2xl p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${isFiltering ? 'opacity-70' : 'opacity-100'} cursor-pointer outline-none`}
-                  style={{ animation: 'fadeInUp 280ms ease-out', animationFillMode: 'both', animationDelay: `${Math.min(index, 10) * 30}ms` }}
-                  onClick={() => {
-                    const baseName = getNameForSlug(user);
-                    const nameSlug = createSlug(baseName);
+              ) : paginatedResults.length > 0 ? (
+                <div className="space-y-4">
+                  {paginatedResults.map((user, index) => {
+                    const formattedUser = formatUserForDisplay(user);
+                    const profileData = user.profile_data || {};
+                    const horaireStartRaw = (user.horaire_start || profileData.horaire_start || '08:00:00');
+                    const horaireEndRaw = (user.horaire_end || profileData.horaire_end || '18:00:00');
+                    const horaireStart = String(horaireStartRaw).substring(0, 5);
+                    const horaireEnd = String(horaireEndRaw).substring(0, 5);
+                    const hasExplicitHours = !!((user.horaire_start || profileData.horaire_start) && (user.horaire_end || profileData.horaire_end));
                     const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
-                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
-                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
-                  }}
-                  role="link"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      const baseName = getNameForSlug(user);
-                      const nameSlug = createSlug(baseName);
-                      const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
-                      localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
-                      navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
-                    }
-                  }}
-                >
-                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-4">
-                    {/* Left: minimal identity */}
-                    <div className="lg:col-auto flex gap-4 items-start">
-                      <img
-                        src={formattedUser.displayImage || '/visante.png'}
-                        alt={formattedUser.displayName}
-                        className="h-16 w-16 rounded-full object-cover bg-gray-100 flex-shrink-0"
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        data-raw={pickProfileImageRaw(user)}
-                        onError={(e) => {
-                          try {
-                            const attempted = e.currentTarget.getAttribute('data-fallback');
-                            if (!attempted) {
-                              const raw = e.currentTarget.getAttribute('data-raw') || '';
-                              let s = String(raw).replace(/\\\\/g, '/').trim();
-                              if (s) {
-                                // If JSON array or CSV string was passed, use the first entry
-                                if (s[0] === '[') {
-                                  try {
-                                    const arr = JSON.parse(s);
-                                    if (Array.isArray(arr) && arr.length) {
-                                      const first = arr.find(Boolean);
-                                      if (first) s = String(first).trim();
-                                    }
-                                  } catch (_) {}
-                                }
-                                if (s.includes(',')) s = s.split(',')[0].trim();
-
-                                let p = s.startsWith('/') ? s : `/${s}`;
-                                if (/^\/public\//i.test(p)) {
-                                  p = p.replace(/^\/public\//i, '/storage/');
-                                }
-                                if (/^\/storage\/public\//i.test(p)) {
-                                  p = p.replace(/^\/storage\/public\//i, '/storage/');
-                                }
-                                if (!/^\/storage\//i.test(p)) {
-                                  const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
-                                  if (needsStoragePrefix) {
-                                    p = `/storage${p}`;
-                                  }
-                                }
-                                // Collapse duplicate storage prefixes and slashes
-                                p = p.replace(/^(?:\/storage\/)+/i, '/storage/');
-                                p = p.replace(/\/{2,}/g, '/');
-                                const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
-                                e.currentTarget.setAttribute('data-fallback', '1');
-                                e.currentTarget.src = `${base}${p}`;
-                                return;
-                              }
-                            }
-                          } catch (_) {}
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = '/visante.png';
-                        }}
-                        width={64}
-                        height={64}
-                        onClick={(e) => {
-                          e.stopPropagation();
+                    const actionsAllowed = rawRole !== 'pharmacie' && rawRole !== 'parapharmacie';
+                    const roleLabelValue = roleToLabel(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || '')));
+                    const openState = (() => {
+                      // Show open/closed for clinics and laboratories even if hours are not explicitly set
+                      const isClinic = rawRole === 'clinique';
+                      const isLab = rawRole === 'labo_analyse' || rawRole === 'centre_radiologie';
+                      const considerHours = hasExplicitHours || isClinic || isLab;
+                      if (!considerHours) return null;
+                      try {
+                        const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
+                        const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
+                        if ([sh, sm, eh, em].some(isNaN)) return null;
+                        const now = new Date();
+                        const nowMin = now.getHours() * 60 + now.getMinutes();
+                        const startMin = sh * 60 + sm;
+                        const endMin = eh * 60 + em;
+                        if (endMin < startMin) {
+                          return nowMin >= startMin || nowMin <= endMin;
+                        }
+                        return nowMin >= startMin && nowMin <= endMin;
+                      } catch (_) {
+                        return null;
+                      }
+                    })();
+                    return (
+                      <div
+                        id={`result-card-${user.id}`}
+                        key={`${animationKey}-${user.id}`}
+                        className={`bg-white ${highlightId === user.id ? 'border-2 border-blue-500 bg-blue-50' : 'border border-blue-200'} rounded-2xl p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${isFiltering ? 'opacity-70' : 'opacity-100'} cursor-pointer outline-none`}
+                        style={{ animation: 'fadeInUp 280ms ease-out', animationFillMode: 'both', animationDelay: `${Math.min(index, 10) * 30}ms` }}
+                        onClick={() => {
                           const baseName = getNameForSlug(user);
                           const nameSlug = createSlug(baseName);
                           const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
                           localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
                           navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                         }}
-                      />
-                      <div className="flex-1 min-w-0 text-left">
-                        <div className="flex flex-col items-start">
-                          <button
-                            className="text-blue-700 font-semibold hover:underline whitespace-normal break-words text-left"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const baseName = getNameForSlug(user);
-                              const nameSlug = createSlug(baseName);
-                              const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
-                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
-                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
-                            }}
-                          >
-                            {formattedUser.title ? `${formattedUser.title} ${formattedUser.displayName}` : formattedUser.displayName}
-                          </button>
-                          {!!roleLabelValue && (
-                            <div className="mt-1">
-                              <span className="inline-flex items-center justify-center rounded-full bg-blue-50 text-blue-700 text-[11px] px-2 py-0.5">
-                                {roleLabelValue}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                        {openState !== null && (
-                          <div className={`mt-1 text-xs font-medium ${openState ? 'text-green-600' : 'text-red-600'}` }>
-                            <span className={`inline-block w-2 h-2 rounded-full mr-1 ${openState ? 'bg-green-500' : 'bg-red-500'}`} />
-                            {openState ? 'Ouvert' : 'Fermé'}
-                          </div>
-                        )}
-                        {hasExplicitHours && (
-                          <div className="mt-1 text-xs text-gray-500">
-                            {horaireStart}–{horaireEnd}
-                          </div>
-                        )}
-                        <div className="mt-3 flex flex-row flex-wrap items-center gap-2">
-                          <button
-                            className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200 border border-gray-300"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const baseName = getNameForSlug(user);
-                              const nameSlug = createSlug(baseName);
-                              const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
-                              localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
-                              navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
-                            }}
-                            aria-label={`Voir le profil de ${formattedUser.displayName}`}
-                          >
-                            Voir profil
-                          </button>
-                          {actionsAllowed && (
-                            <button
-                              className="bg-blue-600 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-700"
+                        role="link"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            const baseName = getNameForSlug(user);
+                            const nameSlug = createSlug(baseName);
+                            const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                            localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                            navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
+                          }
+                        }}
+                      >
+                        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-4">
+                          {/* Left: minimal identity */}
+                          <div className="lg:col-auto flex gap-4 items-start">
+                            <img
+                              src={formattedUser.displayImage || '/visante.png'}
+                              alt={formattedUser.displayName}
+                              className="h-16 w-16 rounded-full object-cover bg-gray-100 flex-shrink-0"
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              data-raw={pickProfileImageRaw(user)}
+                              onError={(e) => {
+                                try {
+                                  const attempted = e.currentTarget.getAttribute('data-fallback');
+                                  if (!attempted) {
+                                    const raw = e.currentTarget.getAttribute('data-raw') || '';
+                                    let s = String(raw).replace(/\\\\/g, '/').trim();
+                                    if (s) {
+                                      // If JSON array or CSV string was passed, use the first entry
+                                      if (s[0] === '[') {
+                                        try {
+                                          const arr = JSON.parse(s);
+                                          if (Array.isArray(arr) && arr.length) {
+                                            const first = arr.find(Boolean);
+                                            if (first) s = String(first).trim();
+                                          }
+                                        } catch (_) { }
+                                      }
+                                      if (s.includes(',')) s = s.split(',')[0].trim();
+
+                                      let p = s.startsWith('/') ? s : `/${s}`;
+                                      if (/^\/public\//i.test(p)) {
+                                        p = p.replace(/^\/public\//i, '/storage/');
+                                      }
+                                      if (/^\/storage\/public\//i.test(p)) {
+                                        p = p.replace(/^\/storage\/public\//i, '/storage/');
+                                      }
+                                      if (!/^\/storage\//i.test(p)) {
+                                        const needsStoragePrefix = /^\/(imgs|images|uploads|upload|profiles|etablissements|clinic|clinique|clinics|parapharmacie|parapharmacies|parapharmacie_profiles|pharmacie|pharmacies|pharmacy|pharmacie_profiles|labo|laboratoire|radiologie|etablissement_images|gallery)\//i.test(p);
+                                        if (needsStoragePrefix) {
+                                          p = `/storage${p}`;
+                                        }
+                                      }
+                                      // Collapse duplicate storage prefixes and slashes
+                                      p = p.replace(/^(?:\/storage\/)+/i, '/storage/');
+                                      p = p.replace(/\/{2,}/g, '/');
+                                      const base = (api?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || `${window.location.protocol}//${window.location.hostname}:8000`;
+                                      e.currentTarget.setAttribute('data-fallback', '1');
+                                      e.currentTarget.src = `${base}${p}`;
+                                      return;
+                                    }
+                                  }
+                                } catch (_) { }
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = '/visante.png';
+                              }}
+                              width={64}
+                              height={64}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 const baseName = getNameForSlug(user);
                                 const nameSlug = createSlug(baseName);
-                                localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                                navigate(`/rendez-vous/${nameSlug}?id=${user.id}`);
+                                const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                                localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                                navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
                               }}
-                              aria-label={`Prendre un rendez-vous avec ${formattedUser.displayName}`}
-                            >
-                              Prendre RDV
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: 5-day grid with slots */}
-                    <div className="lg:col-auto lg:min-w-[420px] lg:max-w-[520px] lg:border-l lg:border-gray-100 lg:pl-4">
-                      <div className="grid grid-cols-5 gap-3">
-                        {(() => {
-                          const days = Array.from({ length: 5 }, (_, i) => {
-                            const d = new Date();
-                            d.setDate(d.getDate() + i);
-                            const weekday = d.toLocaleDateString('fr-FR', { weekday: 'long' });
-                            const dayShort = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-                            return { d, weekday: normalizeDay(weekday), header: weekday, sub: dayShort };
-                          });
-                          const working = getWorkingDaysFromUser(user);
-                          return days.map(({ d, weekday, header, sub }, colIdx) => {
-                            const isPharmacyOrPara = rawRole === 'pharmacie' || rawRole === 'parapharmacie';
-                            const isClinic = rawRole === 'clinique';
-                            const active = (isPharmacyOrPara || isClinic) ? true : working.includes(weekday);
-                            const times = active ? (() => {
-                              try {
-                                const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
-                                const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
-                                if ([sh, sm, eh, em].some(isNaN)) return [];
-                                const out = [];
-                                for (let h = sh; h <= eh; h++) {
-                                  const hh = String(h).padStart(2, '0');
-                                  // :00 always, respecting end boundary
-                                  if (h < eh || 0 <= em) out.push(`${hh}:00`);
-                                  // :30 only if before end hour
-                                  if (h < eh) out.push(`${hh}:30`);
-                                }
-                                return out.slice(0, 4); // keep UI compact
-                              } catch (_) {
-                                return [];
-                              }
-                            })() : [];
-                            return (
-                              <div key={colIdx} className="text-center">
-                                <div className="text-gray-700 font-medium capitalize">{header}</div>
-                                <div className="text-gray-500 text-sm">{sub}</div>
-                                <div className="mt-2 space-y-2">
-                                  {times.length > 0 ? (
-                                    times.map((t, idx) => (
-                                      actionsAllowed ? (
-                                        <button
-                                          key={idx}
-                                          className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm hover:bg-blue-100"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            const baseName = getNameForSlug(user);
-                                            const nameSlug = createSlug(baseName);
-                                            localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
-                                            const dateStr = d.toISOString().split('T')[0];
-                                            navigate(`/rendez-vous/${nameSlug}?id=${user.id}&date=${dateStr}&time=${encodeURIComponent(t)}`);
-                                          }}
-                                          aria-label={`Prendre rendez-vous le ${header} à ${t}`}
-                                          title={`Prendre rendez-vous le ${header} à ${t}`}
-                                        >
-                                          {t}
-                                        </button>
-                                      ) : (
-                                        <div
-                                          key={idx}
-                                          className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm cursor-default select-none"
-                                          aria-disabled="true"
-                                          aria-label={`Créneau le ${header} à ${t} (réservation indisponible)`}
-                                          title="Réservation indisponible"
-                                          onClick={(e) => { e.stopPropagation(); }}
-                                        >
-                                          {t}
-                                        </div>
-                                      )
-                                    ))
-                                  ) : (
-                                    <div className="h-10 flex items-center justify-center text-gray-400">—</div>
-                                  )}
+                            />
+                            <div className="flex-1 min-w-0 text-left">
+                              <div className="flex flex-col items-start">
+                                <button
+                                  className="text-blue-700 font-semibold hover:underline whitespace-normal break-words text-left"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const baseName = getNameForSlug(user);
+                                    const nameSlug = createSlug(baseName);
+                                    const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
+                                  }}
+                                >
+                                  {formattedUser.title ? `${formattedUser.title} ${formattedUser.displayName}` : formattedUser.displayName}
+                                </button>
+                                {!!roleLabelValue && (
+                                  <div className="mt-1">
+                                    <span className="inline-flex items-center justify-center rounded-full bg-blue-50 text-blue-700 text-[11px] px-2 py-0.5">
+                                      {roleLabelValue}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                              {openState !== null && (
+                                <div className={`mt-1 text-xs font-medium ${openState ? 'text-green-600' : 'text-red-600'}`}>
+                                  <span className={`inline-block w-2 h-2 rounded-full mr-1 ${openState ? 'bg-green-500' : 'bg-red-500'}`} />
+                                  {openState ? 'Ouvert' : 'Fermé'}
                                 </div>
+                              )}
+                              {hasExplicitHours && (
+                                <div className="mt-1 text-xs text-gray-500">
+                                  {horaireStart}–{horaireEnd}
+                                </div>
+                              )}
+                              <div className="mt-3 flex flex-row flex-wrap items-center gap-2">
+                                <button
+                                  className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200 border border-gray-300"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const baseName = getNameForSlug(user);
+                                    const nameSlug = createSlug(baseName);
+                                    const rawRole = String(user.type || user.role_name || (typeof user.role === 'string' ? user.role : (user.role?.name || ''))).toLowerCase();
+                                    localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName, type: rawRole, role_name: rawRole }));
+                                    navigate(`/recherche/profil/${nameSlug}?id=${user.id}&type=${encodeURIComponent(rawRole)}`);
+                                  }}
+                                  aria-label={`Voir le profil de ${formattedUser.displayName}`}
+                                >
+                                  Voir profil
+                                </button>
+                                {actionsAllowed && (
+                                  <button
+                                    className="bg-blue-600 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-700"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const baseName = getNameForSlug(user);
+                                      const nameSlug = createSlug(baseName);
+                                      localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
+                                      navigate(`/rendez-vous/${nameSlug}?id=${user.id}`);
+                                    }}
+                                    aria-label={`Prendre un rendez-vous avec ${formattedUser.displayName}`}
+                                  >
+                                    Prendre RDV
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Right: 5-day grid with slots */}
+                          <div className="lg:col-auto lg:min-w-[420px] lg:max-w-[520px] lg:border-l lg:border-gray-100 lg:pl-4">
+                            <div className="grid grid-cols-5 gap-3">
+                              {(() => {
+                                const days = Array.from({ length: 5 }, (_, i) => {
+                                  const d = new Date();
+                                  d.setDate(d.getDate() + i);
+                                  const weekday = d.toLocaleDateString('fr-FR', { weekday: 'long' });
+                                  const dayShort = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+                                  return { d, weekday: normalizeDay(weekday), header: weekday, sub: dayShort };
+                                });
+                                const working = getWorkingDaysFromUser(user);
+                                return days.map(({ d, weekday, header, sub }, colIdx) => {
+                                  const isPharmacyOrPara = rawRole === 'pharmacie' || rawRole === 'parapharmacie';
+                                  const isClinic = rawRole === 'clinique';
+                                  const active = (isPharmacyOrPara || isClinic) ? true : working.includes(weekday);
+                                  const times = active ? (() => {
+                                    try {
+                                      const [sh, sm] = String(horaireStart).split(':').map(n => parseInt(n, 10));
+                                      const [eh, em] = String(horaireEnd).split(':').map(n => parseInt(n, 10));
+                                      if ([sh, sm, eh, em].some(isNaN)) return [];
+                                      const out = [];
+                                      for (let h = sh; h <= eh; h++) {
+                                        const hh = String(h).padStart(2, '0');
+                                        // :00 always, respecting end boundary
+                                        if (h < eh || 0 <= em) out.push(`${hh}:00`);
+                                        // :30 only if before end hour
+                                        if (h < eh) out.push(`${hh}:30`);
+                                      }
+                                      return out.slice(0, 4); // keep UI compact
+                                    } catch (_) {
+                                      return [];
+                                    }
+                                  })() : [];
+                                  return (
+                                    <div key={colIdx} className="text-center">
+                                      <div className="text-gray-700 font-medium capitalize">{header}</div>
+                                      <div className="text-gray-500 text-sm">{sub}</div>
+                                      <div className="mt-2 space-y-2">
+                                        {times.length > 0 ? (
+                                          times.map((t, idx) => (
+                                            actionsAllowed ? (
+                                              <button
+                                                key={idx}
+                                                className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm hover:bg-blue-100"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  const baseName = getNameForSlug(user);
+                                                  const nameSlug = createSlug(baseName);
+                                                  localStorage.setItem(`profile_${nameSlug}`, JSON.stringify({ id: user.id, name: baseName }));
+                                                  const dateStr = d.toISOString().split('T')[0];
+                                                  navigate(`/rendez-vous/${nameSlug}?id=${user.id}&date=${dateStr}&time=${encodeURIComponent(t)}`);
+                                                }}
+                                                aria-label={`Prendre rendez-vous le ${header} à ${t}`}
+                                                title={`Prendre rendez-vous le ${header} à ${t}`}
+                                              >
+                                                {t}
+                                              </button>
+                                            ) : (
+                                              <div
+                                                key={idx}
+                                                className="w-full bg-blue-50 text-blue-700 px-3 py-2 rounded-md text-sm cursor-default select-none"
+                                                aria-disabled="true"
+                                                aria-label={`Créneau le ${header} à ${t} (réservation indisponible)`}
+                                                title="Réservation indisponible"
+                                                onClick={(e) => { e.stopPropagation(); }}
+                                              >
+                                                {t}
+                                              </div>
+                                            )
+                                          ))
+                                        ) : (
+                                          <div className="h-10 flex items-center justify-center text-gray-400">—</div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                });
+                              })()}
+                            </div>
+                          </div>
+                          {/* Gallery thumbnails preview */}
+                          {(() => {
+                            const thumbs = getGalleryImages(user, 4);
+                            if (!thumbs || thumbs.length === 0) return null;
+                            return (
+                              <div className="mt-3 grid grid-cols-4 gap-1">
+                                {thumbs.map((src, idx) => (
+                                  <img
+                                    key={idx}
+                                    src={src}
+                                    alt={`${formattedUser.displayName} photo ${idx + 1}`}
+                                    className="w-12 h-12 rounded object-cover bg-gray-100"
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
+                                  />
+                                ))}
                               </div>
                             );
-                          });
-                        })()}
-                      </div>
-                    </div>
-                    {/* Gallery thumbnails preview */}
-                    {(() => {
-                      const thumbs = getGalleryImages(user, 4);
-                      if (!thumbs || thumbs.length === 0) return null;
-                      return (
-                        <div className="mt-3 grid grid-cols-4 gap-1">
-                          {thumbs.map((src, idx) => (
-                            <img
-                              key={idx}
-                              src={src}
-                              alt={`${formattedUser.displayName} photo ${idx + 1}`}
-                              className="w-12 h-12 rounded object-cover bg-gray-100"
-                              loading="lazy"
-                              decoding="async"
-                              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/visante.png'; }}
-                            />
-                          ))}
+                          })()}
                         </div>
-                      );
-                    })()}
-                  </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <FaSearch className="h-12 w-12 text-gray-400" />
-            </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-3">Aucun praticien trouvé</h3>
-            <p className="text-gray-600 mb-6 text-lg">Modifiez vos critères ou élargissez la zone de recherche.</p>
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                clearFilters();
-              }}
-              className="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-blue-700 transition-colors"
-            >
-              Réinitialiser les filtres
-            </button>
-          </div>
-        )}
-        
-        {/* Pagination Controls */}
-        {totalPages > 1 && (
-          <div className="flex justify-center items-center mt-8 space-x-2">
-            {/* Previous Button */}
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                currentPage === 1
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
-              }`}
-            >
-              Précédent
-            </button>
-            
-            {/* Page Numbers */}
-            <div className="flex space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const pageNumber = index + 1;
-                const isCurrentPage = pageNumber === currentPage;
-                
-                // Show first page, last page, current page, and pages around current page
-                if (
-                  pageNumber === 1 ||
-                  pageNumber === totalPages ||
-                  (pageNumber >= currentPage - 1 && pageNumber <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={pageNumber}
-                      onClick={() => setCurrentPage(pageNumber)}
-                      className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                        isCurrentPage
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+              ) : (
+                <div className="text-center py-16">
+                  <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <FaSearch className="h-12 w-12 text-gray-400" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-gray-900 mb-3">Aucun praticien trouvé</h3>
+                  <p className="text-gray-600 mb-6 text-lg">Modifiez vos critères ou élargissez la zone de recherche.</p>
+                  <button
+                    onClick={() => {
+                      setSearchQuery('');
+                      clearFilters();
+                    }}
+                    className="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-blue-700 transition-colors"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                </div>
+              )}
+
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex justify-center items-center mt-8 space-x-2">
+                  {/* Previous Button */}
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                    disabled={currentPage === 1}
+                    className={`px-4 py-2 rounded-lg font-medium transition-colors ${currentPage === 1
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                       }`}
-                    >
-                      {pageNumber}
-                    </button>
-                  );
-                } else if (
-                  pageNumber === currentPage - 2 ||
-                  pageNumber === currentPage + 2
-                ) {
-                  return (
-                    <span key={pageNumber} className="px-2 py-2 text-gray-400">
-                      ...
-                    </span>
-                  );
-                }
-                return null;
-              })}
-            </div>
-            
-            {/* Next Button */}
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                currentPage === totalPages
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
-              }`}
-            >
-              Suivant
-            </button>
-          </div>
-        )}
-        
-        {/* Results Summary */}
-        {doctors.length > 0 && (
-          <div className="text-center mt-6 text-gray-600">
-            Affichage de {((currentPage - 1) * resultsPerPage) + 1} à {Math.min(currentPage * resultsPerPage, doctors.length)} sur {doctors.length} résultats
-          </div>
-        )}
-        </div>
-        {/* Right: Carte OpenStreetMap (desktop sticky) or Mobile Fullscreen Overlay */}
-        <div
-          className={isDesktop ? "order-1 lg:order-2 lg:col-span-4 self-start" : (mapFullscreen ? "fixed inset-0 z-[1000] bg-white" : "hidden")}
-          style={isDesktop ? { position: 'sticky', top: '6.5rem', zIndex: 20 } : (mapFullscreen ? { position: 'fixed', inset: 0 } : {})}
-        >
-          {/* Mobile overlay header */}
-          {!isDesktop && mapFullscreen && (
-            <div className="absolute top-0 left-0 right-0 h-14 bg-white border-b flex items-center justify-between px-3 z-[1001]">
-              <button
-                className="inline-flex items-center gap-2 text-gray-700 hover:text-gray-900"
-                onClick={() => setMapFullscreen(false)}
-              >
-                <FaTimes />
-                Fermer
-              </button>
-              <div className="font-semibold">Carte</div>
-              <div className="flex items-center gap-2">
-                <button
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white shadow hover:bg-blue-700"
-                  onClick={() => {
-                    try {
-                      if (!navigator.geolocation || !mapInstanceRef.current) return;
-                      navigator.geolocation.getCurrentPosition((pos) => {
-                        const { latitude, longitude } = pos.coords;
-                        mapInstanceRef.current.setView([latitude, longitude], 14);
-                      });
-                    } catch (_) {}
-                  }}
-                  aria-label="Centrer sur ma position"
-                  title="Centrer sur ma position"
-                >
-                  <FaLocationArrow />
-                </button>
-              </div>
-            </div>
-          )}
-          <div className={isDesktop ? "bg-white border border-gray-200 rounded-lg p-3 shadow-lg" : "w-full h-full"} style={isDesktop ? { position: 'sticky', top: '6.5rem' } : {}}>
-            <div className="relative" style={!isDesktop && mapFullscreen ? { paddingTop: '3.5rem', height: '100%' } : {}}>
-              <div
-                ref={mapContainerRef}
-                aria-label="Carte des résultats"
-                style={isDesktop ? { width: '100%', height: 'min(520px, calc(100vh - 12rem))', borderRadius: '0.5rem' } : { width: '100%', height: 'calc(100vh - 3.5rem)', borderRadius: 0 }}
-              />
-              {(mapLoading || geoDone < geoTotal) && (
-                <div className="absolute top-2 left-2 z-[400] bg-white/90 backdrop-blur rounded px-2 py-1 text-xs shadow border border-gray-200 flex items-center gap-2" role="status" aria-live="polite">
-                  <svg className="animate-spin h-4 w-4 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                  </svg>
-                  <span>{geoDone}/{geoTotal} chargés…</span>
+                  >
+                    Précédent
+                  </button>
+
+                  {/* Page Numbers */}
+                  <div className="flex space-x-1">
+                    {[...Array(totalPages)].map((_, index) => {
+                      const pageNumber = index + 1;
+                      const isCurrentPage = pageNumber === currentPage;
+
+                      // Show first page, last page, current page, and pages around current page
+                      if (
+                        pageNumber === 1 ||
+                        pageNumber === totalPages ||
+                        (pageNumber >= currentPage - 1 && pageNumber <= currentPage + 1)
+                      ) {
+                        return (
+                          <button
+                            key={pageNumber}
+                            onClick={() => setCurrentPage(pageNumber)}
+                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${isCurrentPage
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                              }`}
+                          >
+                            {pageNumber}
+                          </button>
+                        );
+                      } else if (
+                        pageNumber === currentPage - 2 ||
+                        pageNumber === currentPage + 2
+                      ) {
+                        return (
+                          <span key={pageNumber} className="px-2 py-2 text-gray-400">
+                            ...
+                          </span>
+                        );
+                      }
+                      return null;
+                    })}
+                  </div>
+
+                  {/* Next Button */}
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                    disabled={currentPage === totalPages}
+                    className={`px-4 py-2 rounded-lg font-medium transition-colors ${currentPage === totalPages
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                      }`}
+                  >
+                    Suivant
+                  </button>
+                </div>
+              )}
+
+              {/* Results Summary */}
+              {doctors.length > 0 && (
+                <div className="text-center mt-6 text-gray-600">
+                  Affichage de {((currentPage - 1) * resultsPerPage) + 1} à {Math.min(currentPage * resultsPerPage, doctors.length)} sur {doctors.length} résultats
                 </div>
               )}
             </div>
+            {/* Right: Carte OpenStreetMap (desktop sticky) or Mobile Fullscreen Overlay */}
+            <div
+              className={isDesktop ? "order-1 lg:order-2 lg:col-span-4 self-start" : (mapFullscreen ? "fixed inset-0 z-[1000] bg-white" : "hidden")}
+              style={isDesktop ? { position: 'sticky', top: '6.5rem', zIndex: 20 } : (mapFullscreen ? { position: 'fixed', inset: 0 } : {})}
+            >
+              {/* Mobile overlay header */}
+              {!isDesktop && mapFullscreen && (
+                <div className="absolute top-0 left-0 right-0 h-14 bg-white border-b flex items-center justify-between px-3 z-[1001]">
+                  <button
+                    className="inline-flex items-center gap-2 text-gray-700 hover:text-gray-900"
+                    onClick={() => setMapFullscreen(false)}
+                  >
+                    <FaTimes />
+                    Fermer
+                  </button>
+                  <div className="font-semibold">Carte</div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white shadow hover:bg-blue-700"
+                      onClick={() => {
+                        try {
+                          if (!navigator.geolocation || !mapInstanceRef.current) return;
+                          navigator.geolocation.getCurrentPosition((pos) => {
+                            const { latitude, longitude } = pos.coords;
+                            mapInstanceRef.current.setView([latitude, longitude], 14);
+                          });
+                        } catch (_) { }
+                      }}
+                      aria-label="Centrer sur ma position"
+                      title="Centrer sur ma position"
+                    >
+                      <FaLocationArrow />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className={isDesktop ? "bg-white border border-gray-200 rounded-lg p-3 shadow-lg" : "w-full h-full"} style={isDesktop ? { position: 'sticky', top: '6.5rem' } : {}}>
+                <div className="relative" style={!isDesktop && mapFullscreen ? { paddingTop: '3.5rem', height: '100%' } : {}}>
+                  <div
+                    ref={mapContainerRef}
+                    aria-label="Carte des résultats"
+                    style={isDesktop ? { width: '100%', height: 'min(520px, calc(100vh - 12rem))', borderRadius: '0.5rem' } : { width: '100%', height: 'calc(100vh - 3.5rem)', borderRadius: 0 }}
+                  />
+                  {(mapLoading || geoDone < geoTotal) && (
+                    <div className="absolute top-2 left-2 z-[400] bg-white/90 backdrop-blur rounded px-2 py-1 text-xs shadow border border-gray-200 flex items-center gap-2" role="status" aria-live="polite">
+                      <svg className="animate-spin h-4 w-4 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                      </svg>
+                      <span>{geoDone}/{geoTotal} chargés…</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
+          {!isDesktop && !mapFullscreen && (
+            <button
+              type="button"
+              onClick={() => setMapFullscreen(true)}
+              className="fixed bottom-20 right-6 z-50 rounded-full bg-white text-blue-700 shadow-lg border border-blue-200 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-400/60 px-3 py-2 flex items-center gap-2"
+              aria-label="Afficher la carte"
+              title="Afficher la carte"
+            >
+              <FaMap className="h-5 w-5" />
+              <span className="text-sm font-semibold">Carte</span>
+            </button>
+          )}
+          {showScrollTop && (
+            <button
+              type="button"
+              onClick={() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); } }}
+              className="fixed bottom-6 right-6 z-50 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-white/60 p-3"
+              aria-label="Revenir en haut de la page"
+            >
+              <FaChevronUp className="h-5 w-5" />
+            </button>
+          )}
         </div>
       </div>
-      {!isDesktop && !mapFullscreen && (
-        <button
-          type="button"
-          onClick={() => setMapFullscreen(true)}
-          className="fixed bottom-20 right-6 z-50 rounded-full bg-white text-blue-700 shadow-lg border border-blue-200 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-400/60 px-3 py-2 flex items-center gap-2"
-          aria-label="Afficher la carte"
-          title="Afficher la carte"
-        >
-          <FaMap className="h-5 w-5" />
-          <span className="text-sm font-semibold">Carte</span>
-        </button>
-      )}
-      {showScrollTop && (
-        <button
-          type="button"
-          onClick={() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); } }}
-          className="fixed bottom-6 right-6 z-50 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-white/60 p-3"
-          aria-label="Revenir en haut de la page"
-        >
-          <FaChevronUp className="h-5 w-5" />
-        </button>
-      )}
-    </div>
-  </div>
-  </>
-);  
+    </>
+  );
 }
 
 export default CitySearchResults;
