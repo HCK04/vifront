@@ -1936,8 +1936,8 @@ const CitySearchResults = () => {
         <div className="bg-gradient-to-r from-blue-700 to-blue-600 pt-6 pb-8 mt-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="bg-white rounded-xl shadow-md" style={{ overflow: 'visible' }}>
-              <div className="flex flex-col md:flex-row" style={{ overflow: 'visible' }}>
-                <div className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r">
+              <div className="flex flex-col lg:flex-row" style={{ overflow: 'visible' }}>
+                <div className="flex-1 flex items-center gap-2 p-3 border-b lg:border-b-0 lg:border-r">
                   <FaSearch className="text-gray-400 h-5 w-5 ml-1" />
                   <input
                     type="text"
@@ -1950,7 +1950,7 @@ const CitySearchResults = () => {
                 </div>
                 <div
                   ref={cityDropdownRef}
-                  className="flex-1 flex items-center gap-2 p-3 border-b md:border-b-0 md:border-r relative city-dropdown"
+                  className="flex-1 flex items-center gap-2 p-3 border-b lg:border-b-0 lg:border-r relative city-dropdown"
                   style={{ overflow: 'visible' }}
                   onClick={() => { setShowCityDropdown(true); setCityQuery(''); setFilteredCities(cities); }}
                 >
@@ -2577,8 +2577,8 @@ const CitySearchResults = () => {
                     onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                     disabled={currentPage === 1}
                     className={`px-4 py-2 rounded-lg font-medium transition-colors ${currentPage === 1
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                       }`}
                   >
                     Précédent
@@ -2601,8 +2601,8 @@ const CitySearchResults = () => {
                             key={pageNumber}
                             onClick={() => setCurrentPage(pageNumber)}
                             className={`px-4 py-2 rounded-lg font-medium transition-colors ${isCurrentPage
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                               }`}
                           >
                             {pageNumber}
@@ -2627,8 +2627,8 @@ const CitySearchResults = () => {
                     onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                     disabled={currentPage === totalPages}
                     className={`px-4 py-2 rounded-lg font-medium transition-colors ${currentPage === totalPages
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                       }`}
                   >
                     Suivant

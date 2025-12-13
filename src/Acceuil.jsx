@@ -1237,9 +1237,9 @@ function Acceuil() {
             {/* Search Section */}
             <div className="max-w-6xl mx-auto px-4">
               <form onSubmit={handleSearch} className="relative">
-                <div className="bg-white rounded-2xl sm:rounded-full shadow-xl p-3 sm:p-2 sm:pl-4 sm:pr-2 border border-gray-100 flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-2 focus-within:ring-2 focus-within:ring-blue-500">
+                <div className="bg-white rounded-2xl lg:rounded-full shadow-xl p-3 lg:p-2 lg:pl-4 lg:pr-2 border border-gray-100 flex flex-col lg:flex-row items-stretch lg:items-center gap-3 lg:gap-2 focus-within:ring-2 focus-within:ring-blue-500">
                   {/* Search Input */}
-                  <div className="relative md:flex-[2] flex-1 min-w-0 md:min-w-[360px] search-container">
+                  <div className="relative lg:flex-[2] flex-1 min-w-0 lg:min-w-[280px] xl:min-w-[360px] search-container">
                     <div className="relative flex items-center">
                       <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
                         <FaSearch className="h-5 w-5" />
@@ -1254,7 +1254,7 @@ function Acceuil() {
                         autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="none"
-                        className="w-full pl-10 pr-4 py-3 sm:py-3 min-h-[48px] sm:min-h-[44px] border-none rounded-2xl sm:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-base"
+                        className="w-full pl-10 pr-4 py-3 lg:py-3 min-h-[48px] lg:min-h-[44px] border-none rounded-2xl lg:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-sm sm:text-base"
                       />
                     </div>
                     {showSearchSuggestions && searchSuggestions.length > 0 && (
@@ -1324,11 +1324,11 @@ function Acceuil() {
                     )}
                   </div>
 
-                  <div className="md:hidden h-px w-full bg-gray-200 mx-2"></div>
-                  <div className="hidden md:block h-8 w-px bg-gray-200"></div>
+                  <div className="lg:hidden h-px w-full bg-gray-200 mx-2"></div>
+                  <div className="hidden lg:block h-8 w-px bg-gray-200"></div>
 
                   {/* City Dropdown */}
-                  <div className="relative flex-1 min-w-0 md:min-w-[180px] city-dropdown">
+                  <div className="relative flex-1 min-w-0 lg:min-w-[160px] xl:min-w-[180px] city-dropdown">
                     <div className="relative flex items-center">
                       <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
                         <FaMapMarkerAlt className="h-5 w-5" />
@@ -1346,7 +1346,7 @@ function Acceuil() {
                         autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="none"
-                        className="w-full pl-10 pr-4 py-3 sm:py-3 min-h-[48px] sm:min-h-[44px] border-none rounded-2xl sm:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-base"
+                        className="w-full pl-10 pr-4 py-3 lg:py-3 min-h-[48px] lg:min-h-[44px] border-none rounded-2xl lg:rounded-full text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-0 bg-transparent text-sm sm:text-base"
                       />
                     </div>
                     {showCityDropdown && (
@@ -1389,13 +1389,13 @@ function Acceuil() {
                   </div>
 
                   {/* Buttons */}
-                  <div className="flex flex-row items-center gap-2 w-full md:w-auto">
+                  <div className="flex flex-row items-center gap-2 w-full lg:w-auto">
                     <button
                       type="button"
                       onClick={getCurrentLocation}
                       disabled={locationLoading}
                       aria-label="Utiliser ma position"
-                      className={`p-3 min-h-[48px] min-w-[48px] sm:min-h-[44px] sm:min-w-[44px] rounded-2xl sm:rounded-full transition-all duration-200 ${selectedCity === 'Proximité' ? 'bg-blue-700 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-600'} ${locationLoading ? 'opacity-50' : ''} flex-shrink-0 justify-center flex items-center touch-manipulation`}
+                      className={`p-3 min-h-[48px] min-w-[48px] lg:min-h-[44px] lg:min-w-[44px] rounded-2xl lg:rounded-full transition-all duration-200 ${selectedCity === 'Proximité' ? 'bg-blue-700 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-600'} ${locationLoading ? 'opacity-50' : ''} flex-shrink-0 justify-center flex items-center touch-manipulation`}
                       title="Rechercher à proximité"
                     >
                       {locationLoading ? (
@@ -1407,7 +1407,7 @@ function Acceuil() {
                     <button
                       type="submit"
                       aria-label="Rechercher"
-                      className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold px-6 sm:px-5 py-3 min-h-[48px] sm:min-h-[44px] rounded-2xl sm:rounded-full transition-colors shadow-md flex-1 md:flex-none md:w-auto touch-manipulation"
+                      className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold px-6 lg:px-5 py-3 min-h-[48px] lg:min-h-[44px] rounded-2xl lg:rounded-full transition-colors shadow-md flex-1 lg:flex-none lg:w-auto touch-manipulation"
                     >
                       <span className="sm:hidden">Rechercher</span>
                       <span className="hidden sm:inline">Rechercher</span>

@@ -135,8 +135,8 @@ function resolveImageUrl(path) {
 const SidebarButton = ({ active, icon, label, onClick }) => (
   <button
     className={`w-full flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-all ${active
-        ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
-        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
       }`}
     onClick={onClick}
     type="button"
@@ -202,6 +202,9 @@ const AcceuilPatient = () => {
   const [userProfile, setUserProfile] = useState(null);
   const [tabLoading, setTabLoading] = useState(false);
   const [familyMembers, setFamilyMembers] = useState([]);
+  const [showAddMemberModal, setShowAddMemberModal] = useState(false);
+  const [newMember, setNewMember] = useState({ name: "", relationship: "", age: "", email: "", phone: "" });
+  const [addingMember, setAddingMember] = useState(false);
   const [medicalHistory, setMedicalHistory] = useState([]);
   const [error, setError] = useState(null);
   const [showAllFilters, setShowAllFilters] = useState(false);
@@ -376,7 +379,15 @@ const AcceuilPatient = () => {
             const response = await api.get("/family-members", {
               signal: abortSignal,
             });
-            setFamilyMembers(response.data || []);
+            // Handle both array response and object response with data property
+            const data = response.data;
+            if (Array.isArray(data)) {
+              setFamilyMembers(data);
+            } else if (data && Array.isArray(data.data)) {
+              setFamilyMembers(data.data);
+            } else {
+              setFamilyMembers([]);
+            }
           } catch (error) {
             if (error.name === "AbortError") return;
             console.error("Error loading family members:", error);
@@ -442,6 +453,45 @@ const AcceuilPatient = () => {
     setActiveTab(tab);
   };
 
+  // Add family member function
+  const addFamilyMember = async () => {
+    if (!newMember.name?.trim() || !newMember.relationship?.trim()) {
+      alert("Veuillez renseigner le nom et la relation.");
+      return;
+    }
+    setAddingMember(true);
+    try {
+      const response = await api.post('/family-members', {
+        name: newMember.name.trim(),
+        relationship: newMember.relationship.trim(),
+        age: newMember.age ? Number(newMember.age) : null,
+        email: newMember.email?.trim() || null,
+        phone: newMember.phone?.trim() || null,
+      });
+      setFamilyMembers([...familyMembers, response.data]);
+      setNewMember({ name: "", relationship: "", age: "", email: "", phone: "" });
+      setShowAddMemberModal(false);
+    } catch (error) {
+      console.error("Error adding family member:", error);
+      alert(error?.response?.data?.message || "Erreur lors de l'ajout du membre.");
+    } finally {
+      setAddingMember(false);
+    }
+  };
+
+  // Delete family member function
+  const deleteFamilyMember = async (memberId) => {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer ce membre de famille ?")) {
+      return;
+    }
+    try {
+      await api.delete(`/family-members/${memberId}`);
+      setFamilyMembers(familyMembers.filter(m => m.id !== memberId));
+    } catch (error) {
+      console.error("Error deleting family member:", error);
+      alert(error?.response?.data?.message || "Erreur lors de la suppression du membre.");
+    }
+  };
 
   // Keep only ONE copy of these helpers. Delete any duplicate definitions below.
   const parseSpecialties = (value) => {
@@ -614,12 +664,12 @@ const AcceuilPatient = () => {
                 <div className="space-y-3">
                   {appointments.slice(0, 2).map((appointment, idx) => (
                     <div key={idx} className={`flex items-center space-x-3 p-3 rounded-xl border ${appointment.status === 'canceled' || appointment.status === 'cancelled'
-                        ? 'bg-gray-50/50 border-gray-200/50 opacity-60'
-                        : 'bg-gradient-to-r from-blue-50/50 to-indigo-50/50 border-blue-100/50'
+                      ? 'bg-gray-50/50 border-gray-200/50 opacity-60'
+                      : 'bg-gradient-to-r from-blue-50/50 to-indigo-50/50 border-blue-100/50'
                       }`}>
                       <div className={`w-2 h-2 rounded-full ${appointment.status === 'canceled' || appointment.status === 'cancelled'
-                          ? 'bg-gray-400'
-                          : 'bg-blue-500 animate-pulse'
+                        ? 'bg-gray-400'
+                        : 'bg-blue-500 animate-pulse'
                         }`}></div>
                       <div className="flex-1">
                         <div className="text-sm font-semibold text-gray-900">
@@ -979,8 +1029,8 @@ const AcceuilPatient = () => {
                   key={filter.key}
                   onClick={() => setAppointmentFilter(filter.key)}
                   className={`px-3 py-2 rounded-lg shadow-sm flex flex-col items-center transition-all min-w-[90px] ${isActive
-                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                     }`}
                 >
                   <Icon className="mb-1 text-base" />
@@ -995,8 +1045,8 @@ const AcceuilPatient = () => {
               <div
                 key={appointment.id}
                 className={`p-4 border rounded-xl transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${appointment.status === "canceled" || appointment.status === "cancelled"
-                    ? "bg-gray-50 border-gray-300 opacity-60"
-                    : "bg-white border-gray-200 hover:shadow-md"
+                  ? "bg-gray-50 border-gray-300 opacity-60"
+                  : "bg-white border-gray-200 hover:shadow-md"
                   }`}
               >
                 <div className="flex items-start gap-4">
@@ -1025,10 +1075,10 @@ const AcceuilPatient = () => {
                 <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-medium ${appointment.status === "canceled" || appointment.status === "cancelled"
-                        ? "bg-red-100 text-red-700"
-                        : appointment.status === "completed"
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-green-100 text-green-700"
+                      ? "bg-red-100 text-red-700"
+                      : appointment.status === "completed"
+                        ? "bg-blue-100 text-blue-700"
+                        : "bg-green-100 text-green-700"
                       }`}
                   >
                     {appointment.status === "scheduled"
@@ -1189,13 +1239,99 @@ const AcceuilPatient = () => {
       );
     }
 
+    // Check if user has family subscription
+    const hasFamilySubscription = userProfile?.subscription_type === 'family' && userProfile?.is_subscribed;
+
+    // Show upgrade prompt for non-subscribers
+    if (!hasFamilySubscription) {
+      return (
+        <div className="bg-white p-8 rounded-2xl shadow-md border border-gray-100">
+          <div className="max-w-2xl mx-auto text-center">
+            {/* Icon */}
+            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 flex items-center justify-center mx-auto mb-6">
+              <MdFamilyRestroom className="text-blue-600 w-12 h-12" />
+            </div>
+
+            {/* Title */}
+            <h2 className="text-3xl font-bold text-gray-800 mb-4">
+              Abonnement Famille
+            </h2>
+
+            {/* Description */}
+            <p className="text-gray-600 mb-8 text-lg">
+              Gérez la santé de toute votre famille avec un seul compte.
+              Ajoutez jusqu'à 5 membres et bénéficiez de réductions exclusives.
+            </p>
+
+            {/* Benefits */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+              <div className="p-6 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl">
+                <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mx-auto mb-4">
+                  <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                </div>
+                <h3 className="font-semibold text-gray-800 mb-2">5 Membres</h3>
+                <p className="text-sm text-gray-600">Ajoutez jusqu'à 5 membres de votre famille</p>
+              </div>
+
+              <div className="p-6 bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl">
+                <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
+                  <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <h3 className="font-semibold text-gray-800 mb-2">10% Réduction</h3>
+                <p className="text-sm text-gray-600">Sur toutes les consultations pour vos proches</p>
+              </div>
+
+              <div className="p-6 bg-gradient-to-br from-purple-50 to-violet-50 rounded-2xl">
+                <div className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center mx-auto mb-4">
+                  <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <h3 className="font-semibold text-gray-800 mb-2">Gestion Centralisée</h3>
+                <p className="text-sm text-gray-600">Un tableau de bord pour tous les rendez-vous</p>
+              </div>
+            </div>
+
+            {/* Pricing */}
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-8 text-white mb-6">
+              <div className="flex items-center justify-center gap-2 mb-2">
+                <span className="text-4xl font-bold">199</span>
+                <span className="text-xl">DH</span>
+                <span className="text-blue-200">/mois</span>
+              </div>
+              <p className="text-blue-100 text-sm">Annulez à tout moment</p>
+            </div>
+
+            {/* CTA Button */}
+            <button
+              onClick={() => alert("La souscription sera bientôt disponible. Contactez-nous pour plus d'informations.")}
+              className="px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-lg font-semibold rounded-xl hover:shadow-xl hover:scale-105 transition-all"
+            >
+              Souscrire maintenant
+            </button>
+
+            <p className="mt-4 text-sm text-gray-500">
+              Des questions ? <a href="/contact" className="text-blue-600 hover:underline">Contactez-nous</a>
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="bg-white p-8 rounded-2xl shadow-md border border-gray-100">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-bold text-gray-800">
             Membres de ma famille
           </h2>
-          <button className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all flex items-center">
+          <button
+            onClick={() => setShowAddMemberModal(true)}
+            className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all flex items-center"
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-5 w-5 mr-2"
@@ -1214,7 +1350,7 @@ const AcceuilPatient = () => {
           </button>
         </div>
 
-        {familyMembers.length === 0 ? (
+        {(!Array.isArray(familyMembers) || familyMembers.length === 0) ? (
           <div className="text-center py-10">
             <div className="w-20 h-20 rounded-full bg-blue-100 flex items-center justify-center mx-auto mb-4">
               <MdFamilyRestroom className="text-blue-500 w-10 h-10" />
@@ -1226,7 +1362,10 @@ const AcceuilPatient = () => {
               Vous n'avez pas encore ajouté de membres de famille à votre
               compte. Ajoutez-les pour gérer leurs rendez-vous et leur santé.
             </p>
-            <button className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all flex items-center mx-auto">
+            <button
+              onClick={() => setShowAddMemberModal(true)}
+              className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all flex items-center mx-auto"
+            >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 className="h-5 w-5 mr-2"
@@ -1284,6 +1423,7 @@ const AcceuilPatient = () => {
                     <FaCalendarAlt className="h-5 w-5" />
                   </button>
                   <button
+                    onClick={() => deleteFamilyMember(member.id)}
                     className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
                     title="Supprimer"
                   >
@@ -1373,10 +1513,10 @@ const AcceuilPatient = () => {
                         </span>
                         <span
                           className={`px-3 py-1 rounded-lg text-xs font-medium ${item.type === "consultation"
-                              ? "bg-green-50 text-green-700"
-                              : item.type === "medication"
-                                ? "bg-purple-50 text-purple-700"
-                                : "bg-orange-50 text-orange-700"
+                            ? "bg-green-50 text-green-700"
+                            : item.type === "medication"
+                              ? "bg-purple-50 text-purple-700"
+                              : "bg-orange-50 text-orange-700"
                             }`}
                         >
                           {item.type === "consultation"
@@ -1745,8 +1885,8 @@ const AcceuilPatient = () => {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   className={`flex items-center justify-center px-4 py-2 rounded-xl font-medium transition-all duration-300 ${activeTab === tab.key
-                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25"
-                      : "text-gray-600 hover:bg-blue-50 hover:text-blue-600"
+                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/25"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-600"
                     }`}
                   title={tab.label}
                 >
@@ -1838,8 +1978,8 @@ const AcceuilPatient = () => {
                     setMobileNavOpen(false);
                   }}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 ${activeTab === tab.key
-                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
-                      : "bg-gray-50 text-gray-700 hover:bg-gray-100"
+                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+                    : "bg-gray-50 text-gray-700 hover:bg-gray-100"
                     }`}
                 >
                   {tab.icon}
@@ -1925,6 +2065,101 @@ const AcceuilPatient = () => {
             >
               Commencer
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Add Family Member Modal */}
+      {showAddMemberModal && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowAddMemberModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold text-gray-800">Ajouter un membre</h3>
+              <button
+                onClick={() => setShowAddMemberModal(false)}
+                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <FaTimes className="text-gray-400" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nom complet *</label>
+                <input
+                  type="text"
+                  value={newMember.name}
+                  onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="Nom du membre"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Relation *</label>
+                <select
+                  value={newMember.relationship}
+                  onChange={(e) => setNewMember({ ...newMember, relationship: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="">Sélectionner</option>
+                  <option value="conjoint">Conjoint(e)</option>
+                  <option value="enfant">Enfant</option>
+                  <option value="parent">Parent</option>
+                  <option value="frère/sœur">Frère/Sœur</option>
+                  <option value="autre">Autre</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Âge</label>
+                <input
+                  type="number"
+                  value={newMember.age}
+                  onChange={(e) => setNewMember({ ...newMember, age: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="Âge"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                <input
+                  type="email"
+                  value={newMember.email}
+                  onChange={(e) => setNewMember({ ...newMember, email: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="email@exemple.com"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Téléphone</label>
+                <input
+                  type="tel"
+                  value={newMember.phone}
+                  onChange={(e) => setNewMember({ ...newMember, phone: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="+212 6XX XX XX XX"
+                />
+              </div>
+            </div>
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => setShowAddMemberModal(false)}
+                className="flex-1 px-4 py-3 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={addFamilyMember}
+                disabled={addingMember}
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-lg transition-all disabled:opacity-50"
+              >
+                {addingMember ? "Ajout..." : "Ajouter"}
+              </button>
+            </div>
           </div>
         </div>
       )}
